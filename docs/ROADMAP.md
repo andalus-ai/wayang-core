@@ -65,5 +65,15 @@
 - [ ] Plugin package validator and signing/provenance tooling.
 - [ ] Compatibility tooling for third-party plugin authors.
 
+## C7.1 — Java-first capability SDK architecture
+- [x] Record the proposed Java-first capability taxonomy, ownership boundaries and Aljabr integration constraints (design only; no SDK implementation claimed).
+- [ ] Complete source-level inventory of Aljabr modules, maturity, published artifacts, licenses and JDK requirements for selected capabilities.
+- [ ] Specify extensible contribution descriptors, typed ports/data references, provider binding and dependency requirements.
+- [ ] Define Java author API separately from host discovery/activation SPI and worker protocols.
+- [ ] Implement a minimal Java author API and conformance testkit after contract review.
+- [ ] Prove one Aljabr-backed operator and one external-system connector against supported JDK profiles.
+- [ ] Prove a composite capability reuses atomic contributions through deterministic dependency resolution.
+- [ ] Integrate package/contribution/artifact closure into the existing publisher and lock/provenance pipeline.
+
 ## Release gates
 A Core release is not ready merely because code compiles. Require API/schema review; unit and schema conformance tests; compatibility fixtures against the previous supported release; consumer build/test verification in Wayang and Console; migration notes and compatibility matrix; artifact checksums, SBOM and provenance.
