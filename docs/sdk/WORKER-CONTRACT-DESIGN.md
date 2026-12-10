@@ -132,9 +132,17 @@ Propagate trace context, invocation ID and workflow correlation ID. Record worke
 
 ## 8. Transport binding and v1 scope
 
-The first implementation should choose one transport for the Aljabr worker vertical slice, while keeping message semantics independent of it. A local process transport is suitable for a single-node proof; gRPC is suitable for a remote worker when the repository's existing transport conventions and security model are reviewed. The transport choice is not made by this document.
+The first Aljabr proof will use a **local child process**. The Wayang host starts and supervises a separately installed worker executable; one process may serve multiple sequential unary invocations. The control channel is UTF-8 JSON Lines over stdin/stdout, with one complete request or response per line. Stdout is protocol-only; diagnostics go to stderr. The host must bound line size, startup time, response time, stderr retention and process lifetime, and must never invoke a shell to construct the worker command.
 
-V1 should include unary request/result/error, capability registration, health/readiness and graceful drain. Streaming, callbacks, worker-initiated events, checkpointing and distributed shared memory are out of scope until a concrete use case and backpressure semantics are specified.
+JSON Schema is the canonical schema source for the request, response, error and worker-description envelopes. The initial implementation should validate envelopes at both ends and use handwritten Java 17 DTOs/adapters only where needed; do not introduce generated transport classes into the Core API in this slice. Unknown optional fields may be ignored; unknown required features and incompatible major versions fail closed.
+
+This process transport proves JDK/dependency separation; it is **not a malicious-code sandbox**. It does not by itself provide filesystem, network, CPU, memory or syscall isolation. Production deployment must use an operator-configured executable and OS/container sandbox policy. Do not download and execute an arbitrary package archive as a worker.
+
+The first numerical proof may use bounded inline scalar/vector values only. It must reject inputs above explicit limits. Large matrices/tensors, binary payload codecs, shared-memory and file-reference transfer are deferred until the payload ownership, permissions, cleanup and digest semantics are specified. Do not base64 large numerical buffers into JSON.
+
+This is not the eventual remote-worker transport decision. Native gRPC remains a candidate for a separately deployed worker after remote authentication/workload identity, discovery, mTLS, network policy and payload transfer are designed. The existing Wayang `Grpc` connector is Connect/JSON, not native gRPC; the Console management client is not an invocation API; and Gamelan remains the durable workflow engine rather than a generic worker RPC layer.
+
+The proof includes unary request/result/error, worker startup/description, health via process state, and graceful drain/termination. Streaming, callbacks, worker-initiated events and checkpointing are out of scope until a concrete use case and backpressure semantics are specified.
 
 ## 9. Conformance and acceptance tests
 
