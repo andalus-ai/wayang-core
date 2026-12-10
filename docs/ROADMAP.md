@@ -48,10 +48,11 @@
 - [ ] Keep Console persistence and application services local.
 
 ## C5 — Worker contracts
-- [ ] Define language-neutral component invocation/result/error envelope.
-- [ ] Specify deadline, cancellation, idempotency, duplicate delivery and payload limits.
-- [ ] Define worker registration, capability negotiation, health and graceful drain.
-- [ ] Add protocol conformance fixtures and testkit.
+- [x] Record the proposed language-neutral invocation/result/error envelope, delivery semantics, security boundary and lifecycle model ([design](sdk/WORKER-CONTRACT-DESIGN.md), [ADR-0004](adr/ADR-0004-worker-invocation-contract.md)); design only, not a released or implemented protocol.
+- [ ] Select v1 transport, schema encoding/code generation and payload-reference access mechanism.
+- [ ] Add machine-readable protocol schemas and positive/negative fixtures.
+- [ ] Implement worker host/client SPI and protocol conformance testkit.
+- [ ] Verify a JDK 21 Wayang host invoking a separate JDK 25 Aljabr worker end to end.
 
 ## C6 — Consumer migration
 - [ ] Migrate Wayang contracts to Core with deprecated compatibility facades where necessary.
