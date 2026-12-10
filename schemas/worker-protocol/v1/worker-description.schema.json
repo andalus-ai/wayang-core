@@ -1,0 +1,13 @@
+{
+"$schema":"https://json-schema.org/draft/2020-12/schema",
+"$id":"https://wayang.ai/schemas/worker-protocol/v1/worker-description.json",
+"title":"Wayang Worker Description v1","type":"object","additionalProperties":false,
+"required":["protocolVersions","workerId","capabilities","features","limits"],
+"properties":{
+"protocolVersions":{"type":"array","minItems":1,"uniqueItems":true,"items":{"const":"1.0"}},
+"workerId":{"type":"string","minLength":1,"maxLength":256},
+"capabilities":{"type":"array","maxItems":256,"items":{"type":"object","additionalProperties":false,"required":["capabilityId","versions","implementationId","inputSchemaRef","outputSchemaRef"],"properties":{"capabilityId":{"type":"string","minLength":1},"versions":{"type":"array","minItems":1,"uniqueItems":true,"items":{"type":"string","pattern":"^[0-9]+\\.[0-9]+\\.[0-9]+$"}},"implementationId":{"type":"string","minLength":1},"inputSchemaRef":{"type":"string","format":"uri"},"outputSchemaRef":{"type":"string","format":"uri"},"idempotent":{"type":"boolean"},"cancellationSupported":{"type":"boolean"}}}},
+"features":{"type":"array","uniqueItems":true,"maxItems":64,"items":{"type":"string","pattern":"^[a-z][a-z0-9.-]{0,127}$"}},
+"limits":{"type":"object","additionalProperties":false,"required":["maxRequestBytes","maxResponseBytes","maxConcurrency"],"properties":{"maxRequestBytes":{"type":"integer","minimum":1024,"maximum":16777216},"maxResponseBytes":{"type":"integer","minimum":1024,"maximum":16777216},"maxConcurrency":{"type":"integer","minimum":1,"maximum":1024}}},
+"runtime":{"type":"object","additionalProperties":false,"properties":{"name":{"type":"string","maxLength":128},"version":{"type":"string","maxLength":128},"javaVersion":{"type":"string","maxLength":64},"os":{"type":"string","maxLength":128},"architecture":{"type":"string","maxLength":128}}}
+}}
