@@ -49,7 +49,9 @@
 
 ## C5 — Worker contracts
 - [x] Record the proposed language-neutral invocation/result/error envelope, delivery semantics, security boundary and lifecycle model ([design](sdk/WORKER-CONTRACT-DESIGN.md), [ADR-0004](adr/ADR-0004-worker-invocation-contract.md)); design only, not a released or implemented protocol.
-- [ ] Select v1 transport, schema encoding/code generation and payload-reference access mechanism.
+- [x] Select the first Aljabr proof transport: supervised local child process, JSON Lines control framing and JSON Schema envelopes; explicitly not a remote transport or security sandbox.
+- [ ] Define machine-readable JSON Schemas, framing limits and process-supervision contract.
+- [ ] Define payload-reference access only when the first bounded inline numerical proof demonstrates it is needed.
 - [ ] Add machine-readable protocol schemas and positive/negative fixtures.
 - [ ] Implement worker host/client SPI and protocol conformance testkit.
 - [ ] Verify a JDK 21 Wayang host invoking a separate JDK 25 Aljabr worker end to end.
