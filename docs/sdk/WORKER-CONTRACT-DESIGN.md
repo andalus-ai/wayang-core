@@ -202,14 +202,16 @@ The current Gamelan worker module is a Gamelan task-executor integration running
 - Add deadline/cancellation/idempotency/trace fields to execution metadata additively, with defaults for current in-process implementations.
 - Do not equate package archive verification with worker executable trust. Worker image/binary provenance, deployment authorization and runtime attestation are separate controls.
 - Do not assume an Agent Package archive is directly executable as a worker. It may contain declarative definitions/resources; worker executable packaging needs its own format and provenance policy.
-- Transport and schema encoding remain open until Wayang management-client transport, deployment profiles, credential handling and payload access have been reviewed.
+- The Console management REST client, Connect/JSON connector and Gamelan remote SDK have distinct existing responsibilities; none is reused as the capability-worker invocation protocol.
+- `WAYANG_PROFILE` and component execution capability metadata provide the opt-in feature/placement seam. The first worker binding must be explicitly enabled and must not change the default in-process path.
+- The local process transport proves runtime/JDK separation only. It is not a security sandbox, package installer or remote-worker protocol.
 
 ## 11. Open decisions before implementation
 
-1. Select the first transport binding (local process or gRPC) based on Wayang's current worker/runtime integration.
-2. Select a schema encoding and generated-code strategy compatible with Core's Java 17 baseline.
-3. Define payload-reference issuance and scoped access using Wayang's existing artifact/storage pipeline.
-4. Decide whether the first numerical operator uses inline small arrays or a binary payload codec; large matrices must not be forced through JSON.
-5. Define worker package provenance and signing integration with the existing release lock pipeline.
+1. Define the JSON Schema files and exact JSON Lines framing/error behavior for the local proof.
+2. Define process startup configuration, executable allowlisting, environment allowlisting, graceful termination and bounded stderr diagnostics.
+3. Select one small Aljabr numerical operator whose input/output fit the bounded inline-value contract.
+4. Add a separate binary payload protocol only when a real matrix/tensor workload justifies its lifecycle and access-control design.
+5. Define worker package provenance and signing integration with the existing release lock pipeline before any automated download/activation.
 
 These decisions must be resolved before claiming a production-ready worker SDK.
