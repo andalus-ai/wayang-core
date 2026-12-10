@@ -52,3 +52,15 @@ These instructions apply to the entire wayang-core repository.
 - Distinguish compilation, unit tests, schema validation, compatibility tests, integration tests, and consumer verification.
 - Do not claim Wayang or Console compatibility until their consumer builds/tests have actually run against candidate Core artifacts.
 - If tooling or dependency resolution is unavailable, state the limitation.
+
+
+## Java-first capability ecosystem
+
+- Read [Java Capability SDK Design](docs/sdk/JAVA-CAPABILITY-SDK-DESIGN.md) and [ADR-0003](docs/adr/ADR-0003-java-capability-sdk.md) before adding capability, operator, connector, provider, composite, or Aljabr integration contracts.
+- Keep package, contribution, capability contract, component, node, and implementation identities distinct.
+- Use extensible contribution-kind tokens and kind-specific contracts; do not force every contribution to be an executable component or every package to be a JAR.
+- Keep Core independent of Aljabr and all application/runtime projects. Core contracts remain Java 17-compatible unless a separately reviewed ADR changes the baseline.
+- Aljabr owns numerical/ML computation where source-level maturity and compatibility are verified. Wayang owns workflow-facing adapters and composition; do not duplicate algorithms.
+- Aljabr currently documents JDK 25 while Core targets JDK 17. Do not add a direct Aljabr dependency to Core or assume in-process compatibility. Use a compatible runtime profile or an explicit worker/service boundary.
+- Treat capability catalogs and roadmap entries as planned until source, build, tests, published artifacts and consumer compatibility establish support.
+- Resolve composite dependencies through the existing package/component/artifact release pipeline; do not introduce a parallel resolver or claim minimal packaging from metadata alone.
