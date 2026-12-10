@@ -153,7 +153,58 @@ A protocol testkit must cover:
 
 The Aljabr vertical slice is accepted only when a Wayang host on its supported JDK can invoke a separate JDK 25 Aljabr worker, validate typed outputs, propagate cancellation/deadlines, and pass a clean consumer build without adding Aljabr to Wayang Core or the host's compile-time classpath.
 
-## 10. Open decisions before implementation
+## 10. Mapping to existing Wayang contracts (source review, 2026-12-10)
+
+The current Wayang repository already has a component dispatch boundary. The worker protocol must extend that boundary rather than create a second component registry or replace the legacy executor path.
+
+### 10.1 Existing runtime contracts
+
+- `ComponentExecutor` is the domain-neutral execution SPI.
+- `ExecutionRequest` carries run ID, component ID/version, operation, inputs, configuration and `ExecutionMetadata`.
+- `ComponentExecutionResult` distinguishes `Completed`, `Suspended`, `Rejected` and `Failed`.
+- `ComponentExecutorCatalog` resolves the selected component dependency closure and validates exactly one executor binding per component/version/family.
+- `NodeRunner` dispatches component-ID nodes through that catalog and maps results back into workflow node outcomes. Legacy executor-family handlers remain supported.
+- `wayang-gamelan-worker` hosts Gamelan task-executor adapters. It delegates node execution to the Wayang runtime; it is not a general-purpose isolated capability worker protocol.
+- `AgentPackageArtifactStore` and its filesystem/S3 adapters store publisher-verified immutable package archives addressed by SHA-256. They do not themselves install, activate or execute package code.
+
+The remote worker client should implement `ComponentExecutor` (or a small adapter around it) for a selected component binding. It must not bypass `ComponentExecutorCatalog`, mutate the component registry, or create a competing package resolver. The host continues to own dependency closure and provider selection; the worker receives the already-selected implementation identity.
+
+### 10.2 Mapping table
+
+| Worker protocol concept | Existing Wayang concept | Required adapter work |
+|---|---|---|
+| Capability ID/version | `ExecutionRequest.componentId/componentVersion` | Preserve exact resolved identity; reject worker-side provider substitution. |
+| Operation | `ExecutionRequest.operation` | Validate against the component descriptor before serialization. |
+| Typed inputs | `ExecutionRequest.inputs` | Replace arbitrary Java object graphs with schema-validated values or opaque payload references. |
+| Configuration | `ExecutionRequest.configuration` | Allowlist and redact; never serialize host secrets, credentials or internal plan objects by default. |
+| Invocation/run correlation | `runId` plus `ExecutionMetadata` | Add invocation ID, trace context, deadline, cancellation and idempotency metadata additively. |
+| Completed | `ComponentExecutionResult.Completed` | Validate output schemas and payload references before returning. |
+| Suspended | `ComponentExecutionResult.Suspended` | Keep v1 unary worker execution separate from workflow suspension/HITL until resume-token ownership and callback semantics are designed. |
+| Rejected | `ComponentExecutionResult.Rejected` | Map protocol/validation/admission rejection to stable codes. |
+| Failed | `ComponentExecutionResult.Failed` | Preserve structured error code and retry classification; never turn unknown outcomes into retryable failures. |
+
+### 10.3 Security and secret-handling correction
+
+Wayang's current `NodeRunner` resolves some secret/config references before invoking a handler and redacts resolved secret values from returned errors/outputs. This is useful for in-process handlers, but a remote worker must not receive the entire resolved workflow variable map or arbitrary node configuration.
+
+The remote adapter must construct a minimal, schema-validated request from the component's declared input/configuration contract. Secret access should use a narrowly scoped host-issued credential handle or a worker-side secret broker grant with explicit tenant, component, operation, expiry and audience. Raw bearer tokens, database passwords and unrelated workflow variables must never be copied into the worker envelope. A capability that cannot operate with scoped grants is not eligible for remote execution until its credential model is designed.
+
+### 10.4 Existing isolation is not process isolation
+
+The `cel-nessie` provider-execution isolation spike documents a bounded in-process thread pool and an important `Unknown` outcome when execution may continue after the caller times out. It explicitly does not establish hard resource bounds, forced termination, safe preemption or malicious-code isolation. Reuse its outcome semantics and qualification lessons, but do not treat its executor as the process boundary for an Aljabr worker.
+
+The current Gamelan worker module is a Gamelan task-executor integration running Wayang's node runner; it is not evidence of a separate, sandboxed arbitrary-code worker. Gamelan remains responsible for durable retries and workflow recovery.
+
+### 10.5 Compatibility and migration constraints
+
+- Keep the existing `ComponentExecutor` API and legacy executor-family path working.
+- Add the remote implementation as an opt-in executor binding selected by an explicit runtime profile/capability policy.
+- Add deadline/cancellation/idempotency/trace fields to execution metadata additively, with defaults for current in-process implementations.
+- Do not equate package archive verification with worker executable trust. Worker image/binary provenance, deployment authorization and runtime attestation are separate controls.
+- Do not assume an Agent Package archive is directly executable as a worker. It may contain declarative definitions/resources; worker executable packaging needs its own format and provenance policy.
+- Transport and schema encoding remain open until Wayang management-client transport, deployment profiles, credential handling and payload access have been reviewed.
+
+## 11. Open decisions before implementation
 
 1. Select the first transport binding (local process or gRPC) based on Wayang's current worker/runtime integration.
 2. Select a schema encoding and generated-code strategy compatible with Core's Java 17 baseline.
