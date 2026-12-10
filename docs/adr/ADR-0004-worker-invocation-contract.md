@@ -19,9 +19,11 @@ The Java-first capability SDK also needs an isolation boundary for trusted-but-s
 5. Define worker registration, capability negotiation, readiness, health and graceful drain.
 6. Keep authentication and tenant authorization at trusted host/worker boundaries. Do not put raw credentials or bearer tokens in invocation context.
 7. Let Wayang select and authorize the implementation and enforce placement policy. Let workers execute only the selected capability. Keep durable retries and run lifecycle in Gamelan.
-8. Keep the first transport binding and schema code-generation choice open until existing Wayang transport and storage conventions are reviewed.
+8. For the first Aljabr proof, use a **local child-process transport** with a versioned JSON Lines control envelope over stdin/stdout and JSON Schema as the canonical wire-schema source. This is a proof-slice decision, not the production remote-worker transport. Keep Core's logical contract transport-neutral and defer native gRPC until a remote deployment use case and its authentication, discovery and payload-transfer requirements are specified.
 
 The normative proposed design is [Worker invocation contract](../sdk/WORKER-CONTRACT-DESIGN.md).
+
+The transport choice is deliberately narrow: Wayang already has a REST/JSON Console management client, but that API is for enrollment, inventory and deployment commands, not synchronous capability execution. The existing `wayang-connectors` `Grpc` connector speaks Connect/JSON over HTTP and explicitly is not native gRPC. The Gamelan SDK's remote client is for durable workflow execution, not a generic capability-worker RPC. A local process boundary is therefore the smallest honest proof of the JDK 21-to-JDK 25 boundary without adding a service dependency or misusing a management/workflow API.
 
 ## Consequences
 
@@ -34,13 +36,14 @@ The normative proposed design is [Worker invocation contract](../sdk/WORKER-CONT
 ### Trade-offs
 - Process isolation adds serialization, deployment, observability and operational overhead.
 - Large numerical payloads need a negotiated binary/reference path; JSON-only invocation is insufficient.
-- A transport binding, schema encoding, payload-access mechanism and conformance testkit remain to be implemented.
+- The local-process proof still needs a bounded framing implementation, machine-readable JSON Schemas, process supervision and conformance tests.
+- JSON Lines is not the production remote transport; large payload transfer and remote-worker authentication remain open.
 - This ADR does not establish production support or release readiness.
 
 ## Implementation plan
 
-1. Review existing Wayang worker, artifact storage, transport and security contracts.
-2. Choose a v1 transport and schema encoding without changing logical semantics.
+1. Review existing Wayang worker, artifact storage, transport and security contracts. (Completed in the source review recorded in the design.)
+2. Implement the local child-process proof transport using JSON Lines control messages and JSON Schema validation, without changing logical semantics.
 3. Add machine-readable schemas and positive/negative protocol fixtures.
 4. Implement a minimal worker host/client SPI and conformance testkit in Core.
 5. Implement a JDK 25 Aljabr worker for one numerical operator.
