@@ -41,6 +41,32 @@ jobs:
           done
       - name: Validate proposed component descriptor fixture
         run: check-jsonschema --schemafile schemas/component-descriptor/0.1/schema.json schemas/component-descriptor/0.1/examples/minimal.json
+      - name: Validate worker protocol v1 positive fixtures
+        run: |
+          check-jsonschema --schemafile schemas/worker-protocol/v1/invocation-request.schema.json \
+            schemas/worker-protocol/v1/examples/invocation-request.json
+          check-jsonschema --schemafile schemas/worker-protocol/v1/invocation-response.schema.json \
+            schemas/worker-protocol/v1/examples/invocation-success.json \
+            schemas/worker-protocol/v1/examples/invocation-failure.json
+          check-jsonschema --schemafile schemas/worker-protocol/v1/worker-description.schema.json \
+            schemas/worker-protocol/v1/examples/worker-description.json
+      - name: Ensure every negative worker protocol fixture is rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          for fixture in schemas/worker-protocol/v1/examples/invalid/*.json; do
+            echo "Expecting worker protocol schema rejection: $fixture"
+            case "$fixture" in
+              *unknown-error-code.json)
+                schema=schemas/worker-protocol/v1/invocation-response.schema.json ;;
+              *)
+                schema=schemas/worker-protocol/v1/invocation-request.schema.json ;;
+            esac
+            if check-jsonschema --schemafile "$schema" "$fixture"; then
+              echo "Invalid worker protocol fixture unexpectedly passed: $fixture"
+              exit 1
+            fi
+          done
       - name: Validate positive agent package fixtures
         run: |
           check-jsonschema --schemafile schemas/agent-package/v1/schema.json \

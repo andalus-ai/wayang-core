@@ -216,8 +216,8 @@ The current Gamelan worker module is a Gamelan task-executor integration running
 
 ## 11. Open decisions before implementation
 
-1. Define the JSON Schema files and exact JSON Lines framing/error behavior for the local proof.
-2. Define process startup configuration, executable allowlisting, environment allowlisting, graceful termination and bounded stderr diagnostics.
+1. Add JSON Schema envelope files and positive/negative fixtures (now present under `schemas/worker-protocol/v1/`; framing is still open).
+2. Define exact JSON Lines framing/error behavior and process startup configuration, executable allowlisting, environment allowlisting, graceful termination and bounded stderr diagnostics.
 3. Select one small Aljabr numerical operator whose input/output fit the bounded inline-value contract.
 4. Add a separate binary payload protocol only when a real matrix/tensor workload justifies its lifecycle and access-control design.
 5. Define worker package provenance and signing integration with the existing release lock pipeline before any automated download/activation.

@@ -58,3 +58,16 @@ Do not rewrite stored plugin IDs during migration. Do not treat the new colon fo
 The proposed component descriptor schema is not yet bound to a canonical JSON serialization library. Before declaring it stable, agree the Java-to-JSON mapping, required empty collections/null omission, schema reference rules, metadata extension rules, affinity semantics and cross-language canonical examples.
 
 The Agent Package schema is also experimental. Before declaring it stable, add consumer-side mapping tests against Wayang's `AgentSpec`, define package lock serialization, add dependency resolution semantics, and verify that input/output JSON Schemas can be enforced by the eventual invocation adapters.
+
+
+## Worker protocol v1 (experimental)
+
+The language-neutral worker envelope schemas live under `schemas/worker-protocol/v1/`:
+
+- `invocation-request.schema.json` — selected capability/implementation, typed inputs, deadline, cancellation identity and bounded non-secret context.
+- `invocation-response.schema.json` — terminal success or structured failure with stable error codes.
+- `worker-description.schema.json` — protocol versions, capability/implementation claims, optional features and advertised resource limits.
+
+Positive and negative examples live in `examples/`. CI validates all positive examples and requires every file under `examples/invalid/` to be rejected by its corresponding schema.
+
+These schemas are an experimental logical envelope. They do not yet define JSON Lines framing, process startup, executable provenance, sandbox policy, payload-reference issuance, or a released SDK. Do not treat a valid worker description as authorization to execute that worker. The host must independently authenticate/allowlist the executable and authorize its capability binding.
