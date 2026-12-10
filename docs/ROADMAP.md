@@ -50,10 +50,10 @@
 ## C5 — Worker contracts
 - [x] Record the proposed language-neutral invocation/result/error envelope, delivery semantics, security boundary and lifecycle model ([design](sdk/WORKER-CONTRACT-DESIGN.md), [ADR-0004](adr/ADR-0004-worker-invocation-contract.md)); design only, not a released or implemented protocol.
 - [x] Select the first Aljabr proof transport: supervised local child process, JSON Lines control framing and JSON Schema envelopes; explicitly not a remote transport or security sandbox.
-- [x] Add experimental JSON Schema request/response/worker-description envelopes and positive/negative fixtures; CI validation is wired (pending run).
-- [ ] Define JSON Lines framing limits and process-supervision contract.
+- [x] Add experimental JSON Schema request/response/worker-description envelopes and positive/negative fixtures; merged CI validation passed.
+- [x] Specify experimental JSON Lines framing limits, handshake, cancellation, drain and process-supervision behavior ([transport design](sdk/WORKER-PROCESS-TRANSPORT-V1.md), [ADR-0005](adr/ADR-0005-worker-process-transport.md)); design only, not implemented.
 - [ ] Define payload-reference access only when the first bounded inline numerical proof demonstrates it is needed.
-- [ ] Add machine-readable protocol schemas and positive/negative fixtures.
+- [ ] Implement worker host/client SPI and protocol conformance testkit using real child processes.
 - [ ] Implement worker host/client SPI and protocol conformance testkit.
 - [ ] Verify a JDK 21 Wayang host invoking a separate JDK 25 Aljabr worker end to end.
 
