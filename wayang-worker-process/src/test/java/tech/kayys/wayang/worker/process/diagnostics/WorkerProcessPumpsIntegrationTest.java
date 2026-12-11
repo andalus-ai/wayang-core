@@ -2,7 +2,6 @@ package tech.kayys.wayang.worker.process.diagnostics;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
