@@ -21,7 +21,7 @@ Each frame is exactly one UTF-8 JSON object followed by one LF byte (0x0A). Read
 - A frame is complete only after LF. EOF before LF is a truncated frame and fails the session.
 - Enforce byte limits before JSON parsing. Initial defaults: 64 KiB maximum host request, worker response and worker-description frames. Effective limits are the minimum of host policy and worker-advertised limits. These defaults do not imply that large arrays belong in JSON.
 - Reject malformed UTF-8, invalid JSON, unknown frame types, duplicate or unsolicited terminal responses, and oversized frames. A framing violation poisons and terminates the session; do not scan arbitrary output to resynchronize.
-- JSON Schema validates the embedded logical payload. The outer frame envelope is transport metadata and does not change the logical schemas.
+- The transport envelope is defined by [process-frame.schema.json](../../schemas/worker-protocol/v1/process-frame.schema.json), with positive and negative examples under [process-frames](../../schemas/worker-protocol/v1/process-frames/). CI validates each frame envelope and separately validates the embedded READY description, INVOKE request and RESULT response against the canonical worker-description and invocation schemas. The envelope does not redefine the logical schemas.
 
 ### 2.1 Startup handshake
 
