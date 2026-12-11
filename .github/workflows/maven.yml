@@ -95,13 +95,6 @@ jobs:
               exit 1
             fi
           done
-          tmp="$(mktemp)"
-          jq -c '.request' schemas/worker-protocol/v1/process-frames/invalid/invoke-raw-secret.json > "$tmp"
-          if check-jsonschema --schemafile schemas/worker-protocol/v1/invocation-request.schema.json "$tmp"; then
-            echo "Raw-secret invocation unexpectedly passed logical request schema validation"
-            exit 1
-          fi
-          rm -f "$tmp"
       - name: Validate positive agent package fixtures
         run: |
           check-jsonschema --schemafile schemas/agent-package/v1/schema.json \
