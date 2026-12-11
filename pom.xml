@@ -8,7 +8,10 @@
   <packaging>pom</packaging>
   <name>Wayang Core</name>
   <description>Host-neutral contracts and reusable libraries for the Wayang ecosystem.</description>
-  <modules><module>wayang-core-model</module></modules>
+  <modules>
+    <module>wayang-core-model</module>
+    <module>wayang-worker-process</module>
+  </modules>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
