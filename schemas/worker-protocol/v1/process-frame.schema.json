@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://wayang.ai/schemas/worker-protocol/v1/process-frame.json",
+  "title": "Wayang Worker Process Frame v1",
+  "oneOf": [
+    { "$ref": "#/$defs/hello" },
+    { "$ref": "#/$defs/ready" },
+    { "$ref": "#/$defs/invoke" },
+    { "$ref": "#/$defs/result" },
+    { "$ref": "#/$defs/cancel" },
+    { "$ref": "#/$defs/drain" },
+    { "$ref": "#/$defs/drained" }
+  ],
+  "$defs": {
+    "hello": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "protocolVersion", "hostId"],
+      "properties": {
+        "type": { "const": "HELLO" },
+        "protocolVersion": { "const": "1.0" },
+        "hostId": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "ready": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "description"],
+      "properties": {
+        "type": { "const": "READY" },
+        "description": { "$ref": "worker-description.schema.json" }
+      }
+    },
+    "invoke": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "request"],
+      "properties": {
+        "type": { "const": "INVOKE" },
+        "request": { "$ref": "invocation-request.schema.json" }
+      }
+    },
+    "result": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "response"],
+      "properties": {
+        "type": { "const": "RESULT" },
+        "response": { "$ref": "invocation-response.schema.json" }
+      }
+    },
+    "cancel": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type", "invocationId", "cancellationToken"],
+      "properties": {
+        "type": { "const": "CANCEL" },
+        "invocationId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "cancellationToken": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "drain": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "DRAIN" } }
+    },
+    "drained": {
+      "type": "object", "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "DRAINED" } }
+    }
+  }
+}
