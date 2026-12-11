@@ -12,10 +12,10 @@ import org.junit.jupiter.api.Test;
 class WorkerProcessLauncherTest {
     @Test
     void launchesExplicitExecutableWithoutShellAndWithExplicitEnvironment() throws Exception {
-        Path java = Path.of(System.getProperty("java.home"), "bin",
+        Path javaExecutable = Path.of(System.getProperty("java.home"), "bin",
                 isWindows() ? "java.exe" : "java").toAbsolutePath();
         var configuration = new WorkerProcessConfiguration(
-                java,
+                javaExecutable,
                 List.of("-version"),
                 null,
                 Map.of("LANG", "C"),
