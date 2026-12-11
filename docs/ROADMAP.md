@@ -52,9 +52,9 @@
 - [x] Select the first Aljabr proof transport: supervised local child process, JSON Lines control framing and JSON Schema envelopes; explicitly not a remote transport or security sandbox.
 - [x] Add experimental JSON Schema request/response/worker-description envelopes and positive/negative fixtures; merged CI validation passed.
 - [x] Specify experimental JSON Lines framing limits, handshake, cancellation, drain and process-supervision behavior ([transport design](sdk/WORKER-PROCESS-TRANSPORT-V1.md), [ADR-0005](adr/ADR-0005-worker-process-transport.md)); design only, not implemented.
+- [x] Define experimental JSONL control-frame schema and positive/negative fixtures; CI validates both transport envelopes and their embedded logical payloads.
 - [ ] Define payload-reference access only when the first bounded inline numerical proof demonstrates it is needed.
 - [ ] Implement worker host/client SPI and protocol conformance testkit using real child processes.
-- [ ] Implement worker host/client SPI and protocol conformance testkit.
 - [ ] Verify a JDK 21 Wayang host invoking a separate JDK 25 Aljabr worker end to end.
 
 ## C6 — Consumer migration
