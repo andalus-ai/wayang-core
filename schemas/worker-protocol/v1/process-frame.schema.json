@@ -26,7 +26,7 @@
       "required": ["type", "description"],
       "properties": {
         "type": { "const": "READY" },
-        "description": { "$ref": "worker-description.schema.json" }
+        "description": { "type": "object" }
       }
     },
     "invoke": {
@@ -34,7 +34,7 @@
       "required": ["type", "request"],
       "properties": {
         "type": { "const": "INVOKE" },
-        "request": { "$ref": "invocation-request.schema.json" }
+        "request": { "type": "object" }
       }
     },
     "result": {
@@ -42,7 +42,7 @@
       "required": ["type", "response"],
       "properties": {
         "type": { "const": "RESULT" },
-        "response": { "$ref": "invocation-response.schema.json" }
+        "response": { "type": "object" }
       }
     },
     "cancel": {
