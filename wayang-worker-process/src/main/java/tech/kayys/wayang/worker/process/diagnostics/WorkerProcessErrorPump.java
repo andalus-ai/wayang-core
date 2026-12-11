@@ -40,7 +40,7 @@ public final class WorkerProcessErrorPump implements AutoCloseable {
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("timeout must not be negative");
         }
-        thread.join(timeout.toMillis());
+        thread.join(Math.max(1L, timeout.toMillis()));
         return !thread.isAlive();
     }
 
@@ -65,7 +65,7 @@ public final class WorkerProcessErrorPump implements AutoCloseable {
             closeFailure = problem;
         }
         thread.interrupt();
-        thread.join(joinTimeout.toMillis());
+        thread.join(Math.max(1L, joinTimeout.toMillis()));
         if (thread.isAlive()) {
             throw new IOException("Worker stderr pump did not stop within the close timeout");
         }
