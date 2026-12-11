@@ -67,6 +67,34 @@ jobs:
               exit 1
             fi
           done
+      - name: Validate worker process frame v1 fixtures
+        run: |
+          set -euo pipefail
+          for fixture in schemas/worker-protocol/v1/process-frames/*.json; do
+            check-jsonschema --schemafile schemas/worker-protocol/v1/process-frame.schema.json "$fixture"
+          done
+          validate_embedded() {
+            local frame="$1" field="$2" schema="$3" tmp
+            tmp="$(mktemp)"
+            jq -c ".${field}" "$frame" > "$tmp"
+            check-jsonschema --schemafile "$schema" "$tmp"
+            rm -f "$tmp"
+          }
+          validate_embedded schemas/worker-protocol/v1/process-frames/ready.json description schemas/worker-protocol/v1/worker-description.schema.json
+          validate_embedded schemas/worker-protocol/v1/process-frames/invoke.json request schemas/worker-protocol/v1/invocation-request.schema.json
+          validate_embedded schemas/worker-protocol/v1/process-frames/result-success.json response schemas/worker-protocol/v1/invocation-response.schema.json
+          validate_embedded schemas/worker-protocol/v1/process-frames/result-failure.json response schemas/worker-protocol/v1/invocation-response.schema.json
+      - name: Ensure invalid worker process frames are rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          for fixture in schemas/worker-protocol/v1/process-frames/invalid/*.json; do
+            echo "Expecting process-frame schema rejection: $fixture"
+            if check-jsonschema --schemafile schemas/worker-protocol/v1/process-frame.schema.json "$fixture"; then
+              echo "Invalid process frame unexpectedly passed schema validation: $fixture"
+              exit 1
+            fi
+          done
       - name: Validate positive agent package fixtures
         run: |
           check-jsonschema --schemafile schemas/agent-package/v1/schema.json \
