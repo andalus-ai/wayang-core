@@ -1,18 +1,26 @@
 # Worker process transport module
 
-This module contains the first implementation slice of the experimental local
-worker-process transport. It is intentionally independent of Quarkus, Jackson,
-and the core model.
+This module contains the experimental local worker-process transport.
 
-## Current scope
+## Implemented slices
 
-- Bounded UTF-8 JSONL frame reading with LF and interoperable CRLF input.
-- LF-only frame writing with bounded UTF-8 output.
-- Strict rejection of blank, unterminated, malformed UTF-8, BOM, multiline,
-  non-object-shaped, and oversized frames.
-- No JSON parsing, schema validation, process launch, lifecycle management,
-  retry policy, or sandboxing yet.
+- Bounded UTF-8 JSONL frame reading and writing.
+- Explicit executable/argument launch with an absolute executable path.
+- Clean environment construction: inherited environment variables are removed;
+  only operator-configured entries are passed to the child.
+- Fixed-capacity stderr diagnostic ring buffer retaining the newest bytes.
 
-The protocol codec is a later layer. It must parse and validate the canonical
-worker protocol schemas; these framing primitives must not become a second
-logical protocol model.
+## Boundaries
+
+The launcher does not invoke a shell, download artifacts, or execute package
+archives. The process boundary is not a malicious-code sandbox. The host must
+supply an operator-approved executable and apply OS/container isolation where
+untrusted code is involved.
+
+The stderr buffer is intended for bounded operator diagnostics only. Snapshots
+may contain sensitive data and must never be copied into workflow outputs or
+protocol error messages.
+
+The module still does not implement JSON parsing/schema validation, startup
+handshake, invocation correlation, cancellation, drain, process supervision,
+retry, or remote transport.
