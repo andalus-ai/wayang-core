@@ -64,7 +64,7 @@ public final class WorkerProcessOutputPump implements AutoCloseable {
         if (timeout.isNegative()) {
             throw new IllegalArgumentException("timeout must not be negative");
         }
-        return events.poll(timeout.toNanos(), TimeUnit.NANOSECONDS);
+        long nanos;\n        try {\n            nanos = timeout.toNanos();\n        } catch (ArithmeticException overflow) {\n            nanos = Long.MAX_VALUE;\n        }\n        return events.poll(nanos, TimeUnit.NANOSECONDS);
     }
 
     public boolean isAlive() {
@@ -85,7 +85,7 @@ public final class WorkerProcessOutputPump implements AutoCloseable {
             closeFailure = failure;
         }
         thread.interrupt();
-        thread.join(joinTimeout.toMillis());
+        thread.join(Math.max(1L, joinTimeout.toMillis()));
         if (thread.isAlive()) {
             throw new IOException("Worker stdout pump did not stop within the close timeout");
         }
