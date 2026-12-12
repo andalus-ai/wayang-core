@@ -14,7 +14,6 @@ import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 
-import tech.kayys.wayang.worker.process.session.WorkerProcessSession;
 
 /**
  * Strict JSON codec backed by the canonical v1 JSON Schemas packaged from the
