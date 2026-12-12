@@ -50,8 +50,10 @@ public final class WorkerProcessInvoker {
         try {
             session.sendFrame(invocation.frameJson());
         } catch (IOException failure) {
-            throw new WorkerProcessInvocationException(
+            WorkerProcessInvocationException unknown = new WorkerProcessInvocationException(
                     "Unable to deliver invocation to worker; delivery outcome is unknown", failure, true);
+            shutdownAfterUnknownOutcome(session, unknown);
+            throw unknown;
         }
 
         try {
@@ -70,18 +72,33 @@ public final class WorkerProcessInvoker {
             }
             return codec.decodeResult(event.frame(), invocation.invocationId());
         } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new WorkerProcessInvocationException(
+            WorkerProcessInvocationException unknown = new WorkerProcessInvocationException(
                     "Invocation wait was interrupted; execution outcome is unknown", interrupted, true);
+            shutdownAfterUnknownOutcome(session, unknown);
+            Thread.currentThread().interrupt();
+            throw unknown;
         } catch (WorkerProcessProtocolException protocolFailure) {
-            throw new WorkerProcessInvocationException(
+            WorkerProcessInvocationException unknown = new WorkerProcessInvocationException(
                     "Worker returned an invalid or mismatched result; execution outcome is unknown",
                     protocolFailure, true);
-        } catch (WorkerProcessInvocationException invocationFailure) {
-            throw invocationFailure;
-        } finally {
-            // A valid terminal result leaves the session reusable. Any exceptional
-            // path is handled below by the outcome-unknown wrapper and cleanup.
+            shutdownAfterUnknownOutcome(session, unknown);
+            throw unknown;
+        } catch (WorkerProcessInvocationException unknown) {
+            shutdownAfterUnknownOutcome(session, unknown);
+            throw unknown;
+        }
+    }
+
+    private static void shutdownAfterUnknownOutcome(WorkerProcessSession session,
+            WorkerProcessInvocationException failure) {
+        session.markUnhealthy();
+        try {
+            session.shutdown();
+        } catch (IOException | InterruptedException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+            if (cleanupFailure instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
