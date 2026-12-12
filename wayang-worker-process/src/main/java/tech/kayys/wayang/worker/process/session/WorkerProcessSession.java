@@ -203,6 +203,11 @@ public final class WorkerProcessSession implements AutoCloseable {
         return configuration.invocationTimeout();
     }
 
+    /** Cooperative cancellation grace configured for this worker process. */
+    public Duration cancellationGracePeriod() {
+        return configuration.cancellationGracePeriod();
+    }
+
     public WorkerProcessSessionState state() {
         return lifecycle.state();
     }
