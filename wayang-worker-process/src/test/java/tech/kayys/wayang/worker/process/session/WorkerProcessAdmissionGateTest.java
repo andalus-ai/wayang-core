@@ -29,6 +29,15 @@ class WorkerProcessAdmissionGateTest {
     }
 
     @Test
+    void rejectsConcurrentInvocationForSingleFlightSession() {
+        WorkerProcessAdmissionGate gate = new WorkerProcessAdmissionGate();
+        gate.enter();
+        assertThrows(IllegalStateException.class, gate::enter);
+        assertEquals(1, gate.activeInvocations());
+        gate.leave();
+    }
+
+    @Test
     void timesOutWaitingForActiveInvocation() throws Exception {
         WorkerProcessAdmissionGate gate = new WorkerProcessAdmissionGate();
         gate.enter();
