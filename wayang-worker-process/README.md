@@ -21,6 +21,12 @@ This module contains the experimental local worker-process transport.
 - A bounded startup handshake that verifies protocol compatibility, configured
   worker identity, exact capability/version/implementation binding, and
   required features before the session can transition to READY.
+- Sequential INVOKE/RESULT support with canonical request/response schema
+  validation, exact invocation-ID correlation, and request-deadline enforcement.
+- Structured success and failure results. A valid worker FAILED response is a
+  known terminal outcome; transport/protocol failure after sending INVOKE is
+  surfaced as an unknown outcome and the process is reaped to prevent late
+  frames from contaminating a subsequent invocation.
 
 ## Session responsibilities and boundaries
 
@@ -34,8 +40,16 @@ bounded shutdown before returning the error. The frame reader/writer still
 only enforce JSONL framing, UTF-8 validity, and byte limits; JSON syntax and
 schema validation belong to the protocol codec.
 
-The handshake does not yet implement INVOKE/RESULT correlation, cancellation,
-DRAIN/DRAINED semantics, retries, remote transport, or package activation.
+`WorkerProcessInvoker` supports one in-flight invocation per READY session.
+It does not retry. After a request is sent, timeout, EOF, malformed framing,
+invalid response, or invocation-ID mismatch is reported with
+`outcomeUnknown=true`; the session is shut down because the worker may have
+executed the request and a late response must not be mistaken for a later
+invocation. A schema-valid FAILED response is returned as a known result with
+its stable error code and retryable flag; retry policy remains with the caller.
+
+Cancellation/CANCEL, DRAIN/DRAINED semantics, multiplexing, remote transport,
+and package activation remain out of scope.
 
 The launcher does not invoke a shell, download artifacts, or execute package
 archives. The process boundary is not a malicious-code sandbox. The host must
