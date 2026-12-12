@@ -24,6 +24,46 @@ public final class WorkerProcessInvoker {
     }
 
     /**
+     * Starts one invocation and returns a caller-visible handle. This asynchronous
+     * entry point is required for cooperative cancellation while the result reader
+     * is blocked waiting for the worker.
+     */
+    public WorkerProcessInvocationHandle start(WorkerProcessSession session,
+            WorkerProcessExpectation expected, String requestJson) throws IOException {
+        Objects.requireNonNull(session, "session");
+        Objects.requireNonNull(expected, "expected");
+        EncodedInvocation invocation = codec.encodeInvocation(requestJson);
+        verifyBinding(invocation, expected);
+        WorkerProcessDescription worker = session.workerDescription();
+        WorkerProcessCapability selected = worker.capabilities().stream()
+                .filter(capability -> capability.capabilityId().equals(expected.capabilityId())
+                        && capability.versions().contains(expected.capabilityVersion())
+                        && capability.implementationId().equals(expected.implementationId()))
+                .findFirst()
+                .orElseThrow(() -> new WorkerProcessProtocolException(
+                        "Selected implementation is not advertised by the READY worker"));
+        if (!selected.cancellationSupported()) {
+            throw new WorkerProcessProtocolException(
+                    "Selected worker implementation does not advertise cancellation support");
+        }
+        if (invocation.frameJson().getBytes(StandardCharsets.UTF_8).length > worker.limits().maxRequestBytes()) {
+            throw new WorkerProcessProtocolException("Invocation exceeds the worker's advertised request-size limit");
+        }
+        if (effectiveTimeout(session.invocationTimeout(), invocation.deadline()).isZero()) {
+            throw new WorkerProcessProtocolException("Invocation deadline has already expired");
+        }
+        String cancellationToken = codec.cancellationToken(requestJson);
+        session.beginInvocation();
+        try {
+            return new WorkerProcessInvocationHandle(session, codec, invocation.invocationId(),
+                    cancellationToken, () -> invokeAdmitted(session, expected, requestJson));
+        } catch (RuntimeException failure) {
+            session.endInvocation();
+            throw failure;
+        }
+    }
+
+    /**
      * Sends exactly one INVOKE and waits for its matching RESULT.
      *
      * <p>Only one in-flight request is supported per process. A valid FAILED
