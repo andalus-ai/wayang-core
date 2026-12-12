@@ -80,9 +80,9 @@ class WorkerProcessInvokerTest {
     @Test
     void rejectsRequestLargerThanWorkerAdvertisedLimitBeforeSending() throws Exception {
         try (WorkerProcessSession session = ready("success", Duration.ofSeconds(3))) {
-            String oversized = request().replace("\\"inputs\\":{}",
-                    "\\"inputs\\":{\\"payload\\":{\\"type\\":\\"string\\",\\"schemaVersion\\":\\"1.0\\",\\"value\\":\\""
-                            + "x".repeat(5000) + "\\"}}");
+            String oversized = request().replace("\"inputs\":{}",
+                    "\"inputs\":{\"payload\":{\"type\":\"string\",\"schemaVersion\":\"1.0\",\"value\":\""
+                            + "x".repeat(5000) + "\"}}");
             assertThrows(WorkerProcessProtocolException.class,
                     () -> new WorkerProcessInvoker().invoke(session, expected(), oversized));
             assertEquals(WorkerProcessSessionState.READY, session.state());
