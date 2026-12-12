@@ -62,8 +62,8 @@ Cooperative cancellation is exposed through
 `WorkerProcessInvoker.start(...)`, which returns a caller-visible
 `WorkerProcessInvocationHandle` while the invocation runs on a dedicated
 daemon thread. The handle sends a schema-validated CANCEL frame containing the
-exact invocation ID and request cancellation token, then waits for a caller-
-supplied grace period. Cancellation is confirmed only by a schema-valid
+exact invocation ID and request cancellation token, then waits for a caller-supplied grace period (or the configured
+`cancellationGracePeriod` when using the no-argument `cancel()` overload). Cancellation is confirmed only by a schema-valid
 FAILED/CANCELLED result. A normal success/failure result means the invocation
 completed without confirmed cancellation. If no terminal result arrives within
 the grace period, the host marks the session unhealthy and performs bounded
