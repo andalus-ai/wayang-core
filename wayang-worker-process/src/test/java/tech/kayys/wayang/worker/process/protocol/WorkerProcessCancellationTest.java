@@ -19,7 +19,15 @@ class WorkerProcessCancellationTest {
     void confirmsCancellationOnlyAfterValidatedCancelledResult() throws Exception {
         try (WorkerProcessSession session = ready("ack")) {
             WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
-            assertEquals(WorkerProcessCancellationResult.CONFIRMED, handle.cancel(Duration.ofSeconds(2)));
+            WorkerProcessCancellationResult outcome = handle.cancel(Duration.ofSeconds(2));
+            if (outcome != WorkerProcessCancellationResult.CONFIRMED) {
+                try {
+                    handle.await();
+                } catch (java.util.concurrent.ExecutionException failure) {
+                    fail("Cancellation invocation failed: " + failure.getCause(), failure.getCause());
+                }
+            }
+            assertEquals(WorkerProcessCancellationResult.CONFIRMED, outcome);
             assertTrue(handle.isDone());
             assertEquals(WorkerProcessSessionState.READY, session.state());
         }
