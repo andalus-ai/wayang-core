@@ -68,6 +68,15 @@ public final class WorkerProcessOutputPump implements AutoCloseable {
         return events.poll(nanos, TimeUnit.NANOSECONDS);
     }
 
+    public boolean await(Duration timeout) throws InterruptedException {
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout must not be negative");
+        }
+        thread.join(Math.max(1L, timeout.toMillis()));
+        return !thread.isAlive();
+    }
+
     public boolean isAlive() {
         return thread.isAlive();
     }
