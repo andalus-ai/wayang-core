@@ -22,7 +22,8 @@ This module contains the experimental local worker-process transport.
   worker identity, exact capability/version/implementation binding, and
   required features before the session can transition to READY.
 - Sequential INVOKE/RESULT support with canonical request/response schema
-  validation, exact invocation-ID correlation, and request-deadline enforcement.
+  validation, exact invocation-ID correlation, request-deadline enforcement,
+  and enforcement of the worker-advertised request/response frame-size limits.
 - Structured success and failure results. A valid worker FAILED response is a
   known terminal outcome; transport/protocol failure after sending INVOKE is
   surfaced as an unknown outcome and the process is reaped to prevent late
