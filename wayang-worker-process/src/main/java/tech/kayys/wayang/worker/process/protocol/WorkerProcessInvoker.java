@@ -9,7 +9,6 @@ import java.util.Objects;
 
 import tech.kayys.wayang.worker.process.protocol.WorkerProcessOutputEvent.Kind;
 import tech.kayys.wayang.worker.process.session.WorkerProcessSession;
-import tech.kayys.wayang.worker.process.session.WorkerProcessSessionState;
 
 /** Executes one schema-validated invocation at a time on a READY worker session. */
 public final class WorkerProcessInvoker {
@@ -24,9 +23,8 @@ public final class WorkerProcessInvoker {
     }
 
     /**
-     * Starts one invocation and returns a caller-visible handle. This asynchronous
-     * entry point is required for cooperative cancellation while the result reader
-     * is blocked waiting for the worker.
+     * Dispatches INVOKE before returning the caller-visible handle. This ordering
+     * guarantees a subsequent CANCEL frame cannot overtake its invocation.
      */
     public WorkerProcessInvocationHandle start(WorkerProcessSession session,
             WorkerProcessExpectation expected, String requestJson) throws IOException {
@@ -49,14 +47,26 @@ public final class WorkerProcessInvoker {
         if (invocation.frameJson().getBytes(StandardCharsets.UTF_8).length > worker.limits().maxRequestBytes()) {
             throw new WorkerProcessProtocolException("Invocation exceeds the worker's advertised request-size limit");
         }
-        if (effectiveTimeout(session.invocationTimeout(), invocation.deadline()).isZero()) {
+        Duration wait = effectiveTimeout(session.invocationTimeout(), invocation.deadline());
+        if (wait.isZero() || wait.isNegative()) {
             throw new WorkerProcessProtocolException("Invocation deadline has already expired");
         }
         String cancellationToken = codec.cancellationToken(requestJson);
+
         session.beginInvocation();
         try {
+            session.sendFrame(invocation.frameJson());
+        } catch (IOException failure) {
+            session.endInvocation();
+            WorkerProcessInvocationException unknown = new WorkerProcessInvocationException(
+                    "Unable to deliver invocation to worker; delivery outcome is unknown", failure, true);
+            shutdownAfterUnknownOutcome(session, unknown);
+            throw unknown;
+        }
+
+        try {
             return new WorkerProcessInvocationHandle(session, codec, invocation.invocationId(),
-                    cancellationToken, () -> invokeAdmitted(session, expected, requestJson));
+                    cancellationToken, () -> awaitDispatchedInvocation(session, worker, invocation, wait));
         } catch (RuntimeException failure) {
             session.endInvocation();
             throw failure;
@@ -65,13 +75,8 @@ public final class WorkerProcessInvoker {
 
     /**
      * Sends exactly one INVOKE and waits for its matching RESULT.
-     *
-     * <p>Only one in-flight request is supported per process. A valid FAILED
-     * response is a known execution outcome. Once the request is sent, timeout,
-     * process exit, malformed output, or correlation failure yields an
-     * {@link WorkerProcessInvocationException} with {@code outcomeUnknown=true};
-     * the session is then shut down to prevent a late response contaminating
-     * the next invocation.</p>
+     * A schema-valid FAILED response is a known execution outcome. After dispatch,
+     * transport/protocol failures are unknown and cause bounded worker cleanup.
      */
     public WorkerProcessInvocationResult invoke(WorkerProcessSession session,
             WorkerProcessExpectation expected, String requestJson) throws IOException {
@@ -97,7 +102,6 @@ public final class WorkerProcessInvoker {
         if (wait.isZero() || wait.isNegative()) {
             throw new WorkerProcessProtocolException("Invocation deadline has already expired");
         }
-
         try {
             session.sendFrame(invocation.frameJson());
         } catch (IOException failure) {
@@ -106,7 +110,11 @@ public final class WorkerProcessInvoker {
             shutdownAfterUnknownOutcome(session, unknown);
             throw unknown;
         }
+        return awaitDispatchedInvocation(session, worker, invocation, wait);
+    }
 
+    private WorkerProcessInvocationResult awaitDispatchedInvocation(WorkerProcessSession session,
+            WorkerProcessDescription worker, EncodedInvocation invocation, Duration wait) throws IOException {
         try {
             WorkerProcessOutputEvent event = session.nextOutputEvent(wait);
             if (event == null) {
