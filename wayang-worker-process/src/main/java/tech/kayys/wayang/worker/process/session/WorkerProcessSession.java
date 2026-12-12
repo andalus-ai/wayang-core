@@ -228,7 +228,7 @@ public final class WorkerProcessSession implements AutoCloseable {
      * Closes stdin, waits for the configured drain interval, then terminates
      * and finally force-kills the process if it does not exit. All waits are bounded.
      */
-    public synchronized void shutdown() throws IOException, InterruptedException {
+    public void shutdown() throws IOException, InterruptedException {
         if (!closing.compareAndSet(false, true)) {
             return;
         }
