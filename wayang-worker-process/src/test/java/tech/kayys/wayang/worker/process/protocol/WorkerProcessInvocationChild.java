@@ -25,7 +25,7 @@ public final class WorkerProcessInvocationChild {
                         "cancellationSupported":false}],
                       "features":[],"limits":{"maxRequestBytes":4096,"maxResponseBytes":%s,"maxConcurrency":1}
                     }}
-                    """.formatted("response-limit".equals(mode) ? "100" : "4096").replace("\n", ""));
+                    """.formatted("response-limit".equals(mode) ? "1024" : "4096").replace("\n", ""));
             System.out.flush();
             String invoke = reader.readLine();
             if (invoke == null || !invoke.contains("\"INVOKE\"")) {
@@ -44,6 +44,9 @@ public final class WorkerProcessInvocationChild {
                 System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"other-id\",\"status\":\"SUCCEEDED\",\"outputs\":{}}}");
             } else if ("failure".equals(mode)) {
                 System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"FAILED\",\"error\":{\"code\":\"IMPLEMENTATION_FAILED\",\"message\":\"calculation failed\",\"retryable\":false}}}");
+            } else if ("response-limit".equals(mode)) {
+                String payload = "x".repeat(1500);
+                System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"SUCCEEDED\",\"outputs\":{\"payload\":{\"type\":\"string\",\"schemaVersion\":\"1.0\",\"value\":\"" + payload + "\"}}}}");
             } else {
                 System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"SUCCEEDED\",\"outputs\":{\"answer\":{\"type\":\"integer\",\"schemaVersion\":\"1.0\",\"value\":42}}}}");
             }
