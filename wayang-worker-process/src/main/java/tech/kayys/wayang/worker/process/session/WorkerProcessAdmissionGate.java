@@ -37,16 +37,17 @@ public final class WorkerProcessAdmissionGate {
             throw new IllegalArgumentException("timeout must not be negative");
         }
         accepting = false;
-        long remaining = toNanos(timeout);
-        long deadline = System.nanoTime() + remaining;
+        long budget = toNanos(timeout);
+        long started = System.nanoTime();
         while (activeInvocations != 0) {
+            long elapsed = System.nanoTime() - started;
+            long remaining = budget - elapsed;
             if (remaining <= 0) {
                 return false;
             }
             long millis = remaining / 1_000_000L;
             int nanos = (int) (remaining % 1_000_000L);
             wait(millis, nanos);
-            remaining = deadline - System.nanoTime();
         }
         return true;
     }
