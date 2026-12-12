@@ -76,11 +76,20 @@ public final class WorkerProcessSession implements AutoCloseable {
 
     /** Returns the next stdout frame, EOF, or terminal framing failure. */
     public WorkerProcessOutputEvent nextOutputEvent(Duration timeout) throws InterruptedException {
-        return stdout.nextEvent(timeout);
+        WorkerProcessOutputEvent event = stdout.nextEvent(timeout);
+        if (event != null && (event.kind() == WorkerProcessOutputEvent.Kind.EOF
+                || event.kind() == WorkerProcessOutputEvent.Kind.FAILURE)) {
+            markUnhealthy();
+        }
+        return event;
     }
 
     /** Marks the session READY after the caller has validated the HELLO/READY handshake. */
     public void markReady() {
+        if (!process.isAlive()) {
+            markUnhealthy();
+            throw new IllegalStateException("Cannot mark an exited worker READY");
+        }
         lifecycle.transitionTo(WorkerProcessSessionState.READY);
     }
 
