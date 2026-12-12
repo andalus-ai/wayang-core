@@ -38,8 +38,8 @@ class WorkerProcessSessionTest {
             assertTrue(hello.frame().contains("\"test-worker\""));
             session.markReady();
             assertEquals(WorkerProcessSessionState.READY, session.state());
-            assertTrue(session.diagnosticBytesReceived() >= 16L * 8192L);
             session.shutdown();
+            assertEquals(16L * 8192L, session.diagnosticBytesReceived());
             assertEquals(WorkerProcessSessionState.STOPPED, session.state());
             assertFalse(session.isAlive());
             assertThrows(IllegalStateException.class, () -> session.sendFrame("{}"));
