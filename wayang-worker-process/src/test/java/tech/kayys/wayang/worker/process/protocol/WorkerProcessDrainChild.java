@@ -27,11 +27,11 @@ public final class WorkerProcessDrainChild {
             if ("no-ack".equals(mode)) {
                 return;
             }
-            System.out.println("bad-ack".equals(mode) ? """
+            System.out.println(("bad-ack".equals(mode) ? """
                     {"type":"READY"}
                     """ : """
                     {"type":"DRAINED"}
-                    """.strip());
+                    """).strip());
             System.out.flush();
             while (reader.readLine() != null) {
                 // Wait for host to close stdin after accepting DRAINED.
