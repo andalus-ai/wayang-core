@@ -37,10 +37,16 @@ public final class WorkerProcessInvoker {
             WorkerProcessExpectation expected, String requestJson) throws IOException {
         Objects.requireNonNull(session, "session");
         Objects.requireNonNull(expected, "expected");
-        if (session.state() != WorkerProcessSessionState.READY) {
-            throw new IllegalStateException("Worker session must be READY before invocation");
+        session.beginInvocation();
+        try {
+            return invokeAdmitted(session, expected, requestJson);
+        } finally {
+            session.endInvocation();
         }
+    }
 
+    private WorkerProcessInvocationResult invokeAdmitted(WorkerProcessSession session,
+            WorkerProcessExpectation expected, String requestJson) throws IOException {
         EncodedInvocation invocation = codec.encodeInvocation(requestJson);
         verifyBinding(invocation, expected);
         WorkerProcessDescription worker = session.workerDescription();
