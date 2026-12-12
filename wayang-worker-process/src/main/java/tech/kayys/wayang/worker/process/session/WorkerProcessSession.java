@@ -101,7 +101,10 @@ public final class WorkerProcessSession implements AutoCloseable {
         }
         boolean exited = process.waitFor(toNanos(timeout), TimeUnit.NANOSECONDS);
         if (exited) {
-            markUnhealthy();
+            WorkerProcessSessionState current = lifecycle.state();
+            if (current == WorkerProcessSessionState.STARTING || current == WorkerProcessSessionState.READY) {
+                markUnhealthy();
+            }
         }
         return exited;
     }
