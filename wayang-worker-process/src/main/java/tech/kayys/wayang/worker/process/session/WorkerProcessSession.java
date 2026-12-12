@@ -30,6 +30,7 @@ public final class WorkerProcessSession implements AutoCloseable {
     private final WorkerProcessErrorPump stderr;
     private final BoundedDiagnosticBuffer diagnostics;
     private final WorkerProcessSessionLifecycle lifecycle = new WorkerProcessSessionLifecycle();
+    private final WorkerProcessAdmissionGate admission = new WorkerProcessAdmissionGate();
     private final AtomicBoolean closing = new AtomicBoolean();
     private volatile tech.kayys.wayang.worker.process.protocol.WorkerProcessDescription workerDescription;
 
@@ -55,6 +56,57 @@ public final class WorkerProcessSession implements AutoCloseable {
             process.destroyForcibly();
             throw failure;
         }
+    }
+
+    /** Acquires the single-flight invocation lease unless draining has closed admission. */
+    public void beginInvocation() {
+        if (lifecycle.state() != WorkerProcessSessionState.READY) {
+            throw new IllegalStateException("Worker session must be READY before invocation");
+        }
+        admission.enter();
+        if (lifecycle.state() != WorkerProcessSessionState.READY) {
+            admission.leave();
+            throw new IllegalStateException("Worker session stopped accepting invocations");
+        }
+    }
+
+    /** Releases the invocation lease and wakes a waiting drain coordinator. */
+    public void endInvocation() {
+        admission.leave();
+    }
+
+    /**
+     * Atomically closes invocation admission, waits for the active invocation,
+     * transitions to DRAINING, and sends the DRAIN frame.
+     */
+    public void beginDrain(Duration idleTimeout, String drainFrame)
+            throws IOException, InterruptedException {
+        Objects.requireNonNull(drainFrame, "drainFrame");
+        if (!admission.closeAndAwaitIdle(idleTimeout)) {
+            markUnhealthy();
+            throw new IOException("Timed out waiting for the active invocation before draining");
+        }
+        synchronized (this) {
+            if (lifecycle.state() != WorkerProcessSessionState.READY) {
+                throw new IllegalStateException("Only a READY worker can begin draining");
+            }
+            if (!process.isAlive()) {
+                markUnhealthy();
+                throw new IOException("Worker process exited before drain");
+            }
+            lifecycle.transitionTo(WorkerProcessSessionState.DRAINING);
+            try {
+                input.writeFrame(drainFrame);
+            } catch (IOException failure) {
+                markUnhealthy();
+                throw failure;
+            }
+        }
+    }
+
+    /** Returns the configured bound for graceful process shutdown. */
+    public Duration drainTimeout() {
+        return configuration.drainTimeout();
     }
 
     /** Sends one already-serialized JSON object frame to the worker. */
