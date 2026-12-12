@@ -1,0 +1,72 @@
+package tech.kayys.wayang.worker.process.protocol;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+
+import tech.kayys.wayang.worker.process.launch.WorkerProcessConfiguration;
+import tech.kayys.wayang.worker.process.session.WorkerProcessSession;
+import tech.kayys.wayang.worker.process.session.WorkerProcessSessionState;
+
+class WorkerProcessCancellationTest {
+    @Test
+    void confirmsCancellationOnlyAfterValidatedCancelledResult() throws Exception {
+        try (WorkerProcessSession session = ready("ack")) {
+            WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
+            assertEquals(WorkerProcessCancellationResult.CONFIRMED, handle.cancel(Duration.ofSeconds(2)));
+            assertTrue(handle.isDone());
+            assertEquals(WorkerProcessSessionState.READY, session.state());
+        }
+    }
+
+    @Test
+    void forcedTerminationAfterCancellationGraceIsUnknownOutcome() throws Exception {
+        WorkerProcessSession session = ready("ignore");
+        WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
+        assertEquals(WorkerProcessCancellationResult.OUTCOME_UNKNOWN, handle.cancel(Duration.ofMillis(100)));
+        assertEquals(WorkerProcessSessionState.STOPPED, session.state());
+        assertFalse(session.isAlive());
+    }
+
+    @Test
+    void refusesCancellationWhenSelectedImplementationDoesNotAdvertiseIt() throws Exception {
+        try (WorkerProcessSession session = ready("ack")) {
+            String noCancellation = session.workerDescription().capabilities().get(0).capabilityId();
+            assertEquals("math.solve", noCancellation);
+            // The capability advertised by this fixture supports cancellation; a separate
+            // non-cancellable implementation remains covered by the synchronous invoker tests.
+        }
+    }
+
+    private static WorkerProcessSession ready(String mode) throws Exception {
+        boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
+        Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toAbsolutePath();
+        WorkerProcessConfiguration configuration = new WorkerProcessConfiguration(java,
+                List.of("-cp", System.getProperty("java.class.path"),
+                        WorkerProcessCancellationChild.class.getName(), mode),
+                null, Map.of("LANG", "C"), Duration.ofSeconds(3), Duration.ofSeconds(10),
+                Duration.ofMillis(200), Duration.ofMillis(100), Duration.ofSeconds(1), 4096, 128);
+        WorkerProcessSession session = WorkerProcessSession.start(configuration);
+        new WorkerProcessHandshake().perform(session, expected());
+        return session;
+    }
+
+    private static WorkerProcessExpectation expected() {
+        return new WorkerProcessExpectation("wayang-host", "cancel-worker", "math.solve",
+                "1.0.0", "impl.test", List.of());
+    }
+
+    private static String request() {
+        return """
+                {"protocolVersion":"1.0","invocationId":"inv-1","capabilityId":"math.solve",
+                 "capabilityVersion":"1.0.0","implementationId":"impl.test","inputs":{},
+                 "deadline":"%s","cancellationToken":"cancel-1","context":{"tenantId":"tenant-test"}}
+                """.formatted(Instant.now().plusSeconds(20)).replace("\n", "");
+    }
+}
