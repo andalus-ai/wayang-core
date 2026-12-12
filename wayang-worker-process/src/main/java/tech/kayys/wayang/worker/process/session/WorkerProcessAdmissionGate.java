@@ -17,7 +17,10 @@ public final class WorkerProcessAdmissionGate {
         if (!accepting) {
             throw new IllegalStateException("Worker is no longer accepting invocations");
         }
-        activeInvocations++;
+        if (activeInvocations != 0) {
+            throw new IllegalStateException("Worker already has an in-flight invocation");
+        }
+        activeInvocations = 1;
     }
 
     public synchronized void leave() {
