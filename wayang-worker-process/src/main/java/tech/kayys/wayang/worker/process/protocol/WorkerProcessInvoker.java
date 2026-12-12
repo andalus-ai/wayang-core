@@ -3,6 +3,7 @@ package tech.kayys.wayang.worker.process.protocol;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeParseException;
 import java.util.Objects;
 
@@ -42,6 +43,10 @@ public final class WorkerProcessInvoker {
 
         EncodedInvocation invocation = codec.encodeInvocation(requestJson);
         verifyBinding(invocation, expected);
+        WorkerProcessDescription worker = session.workerDescription();
+        if (invocation.frameJson().getBytes(StandardCharsets.UTF_8).length > worker.limits().maxRequestBytes()) {
+            throw new WorkerProcessProtocolException("Invocation exceeds the worker's advertised request-size limit");
+        }
         Duration wait = effectiveTimeout(session.invocationTimeout(), invocation.deadline());
         if (wait.isZero() || wait.isNegative()) {
             throw new WorkerProcessProtocolException("Invocation deadline has already expired");
@@ -69,6 +74,10 @@ public final class WorkerProcessInvoker {
             if (event.kind() == Kind.FAILURE) {
                 throw new WorkerProcessInvocationException(
                         "Worker output framing failed; execution outcome is unknown", event.failure(), true);
+            }
+            if (event.frame().getBytes(StandardCharsets.UTF_8).length > worker.limits().maxResponseBytes()) {
+                throw new WorkerProcessInvocationException(
+                        "Worker result exceeds its advertised response-size limit; execution outcome is unknown", true);
             }
             return codec.decodeResult(event.frame(), invocation.invocationId());
         } catch (InterruptedException interrupted) {
