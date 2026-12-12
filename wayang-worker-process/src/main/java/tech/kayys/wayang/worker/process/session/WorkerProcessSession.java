@@ -66,7 +66,12 @@ public final class WorkerProcessSession implements AutoCloseable {
             markUnhealthy();
             throw new IOException("Worker process is not running");
         }
-        input.writeFrame(jsonObject);
+        try {
+            input.writeFrame(jsonObject);
+        } catch (IOException failure) {
+            markUnhealthy();
+            throw failure;
+        }
     }
 
     /** Returns the next stdout frame, EOF, or terminal framing failure. */
@@ -131,6 +136,15 @@ public final class WorkerProcessSession implements AutoCloseable {
             return;
         }
 
+        try {
+            shutdownOwnedProcess();
+        } catch (InterruptedException interrupted) {
+            closing.set(false);
+            throw interrupted;
+        }
+    }
+
+    private void shutdownOwnedProcess() throws IOException, InterruptedException {
         WorkerProcessSessionState current = lifecycle.state();
         if (current == WorkerProcessSessionState.STARTING || current == WorkerProcessSessionState.READY) {
             lifecycle.transitionTo(WorkerProcessSessionState.DRAINING);
@@ -155,6 +169,7 @@ public final class WorkerProcessSession implements AutoCloseable {
 
         if (!exited) {
             markUnhealthy();
+            closing.set(false);
             throw new IOException("Worker process did not exit after bounded graceful and forced termination");
         }
 
