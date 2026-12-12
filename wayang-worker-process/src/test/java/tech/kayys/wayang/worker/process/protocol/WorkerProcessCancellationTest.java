@@ -34,6 +34,16 @@ class WorkerProcessCancellationTest {
     }
 
     @Test
+    void reportsNotCancelledWhenWorkerCompletesNormally() throws Exception {
+        try (WorkerProcessSession session = ready("success")) {
+            WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
+            assertEquals(WorkerProcessCancellationResult.NOT_CANCELLED, handle.cancel(Duration.ofSeconds(2)));
+            assertTrue(handle.isDone());
+            assertEquals(WorkerProcessSessionState.READY, session.state());
+        }
+    }
+
+    @Test
     void forcedTerminationAfterCancellationGraceIsUnknownOutcome() throws Exception {
         WorkerProcessSession session = ready("ignore");
         WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
