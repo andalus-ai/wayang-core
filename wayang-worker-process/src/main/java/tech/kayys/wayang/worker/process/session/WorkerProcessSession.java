@@ -1,0 +1,206 @@
+package tech.kayys.wayang.worker.process.session;
+
+import java.io.IOException;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import tech.kayys.wayang.worker.process.diagnostics.BoundedDiagnosticBuffer;
+import tech.kayys.wayang.worker.process.diagnostics.WorkerProcessErrorPump;
+import tech.kayys.wayang.worker.process.launch.WorkerProcessConfiguration;
+import tech.kayys.wayang.worker.process.launch.WorkerProcessLaunchException;
+import tech.kayys.wayang.worker.process.launch.WorkerProcessLauncher;
+import tech.kayys.wayang.worker.process.protocol.JsonLineFrameWriter;
+import tech.kayys.wayang.worker.process.protocol.WorkerProcessOutputEvent;
+import tech.kayys.wayang.worker.process.protocol.WorkerProcessOutputPump;
+
+/**
+ * Owns one supervised local worker process and all three standard streams.
+ *
+ * <p>This class provides transport ownership and bounded process cleanup only.
+ * The caller remains responsible for the HELLO/READY handshake and for
+ * validating logical protocol frames against the canonical schemas.</p>
+ */
+public final class WorkerProcessSession implements AutoCloseable {
+    private final Process process;
+    private final WorkerProcessConfiguration configuration;
+    private final JsonLineFrameWriter input;
+    private final WorkerProcessOutputPump stdout;
+    private final WorkerProcessErrorPump stderr;
+    private final BoundedDiagnosticBuffer diagnostics;
+    private final WorkerProcessSessionLifecycle lifecycle = new WorkerProcessSessionLifecycle();
+    private final AtomicBoolean closing = new AtomicBoolean();
+
+    private WorkerProcessSession(Process process, WorkerProcessConfiguration configuration) {
+        this.process = process;
+        this.configuration = configuration;
+        this.input = new JsonLineFrameWriter(process.getOutputStream(), configuration.maxFrameBytes());
+        this.diagnostics = new BoundedDiagnosticBuffer(configuration.maxStderrBytes());
+        this.stdout = new WorkerProcessOutputPump(process.getInputStream(),
+                configuration.maxFrameBytes(), 16, "wayang-worker-stdout-" + process.pid());
+        this.stderr = new WorkerProcessErrorPump(process.getErrorStream(), diagnostics,
+                "wayang-worker-stderr-" + process.pid());
+    }
+
+    /** Starts the configured executable and immediately begins draining both output pipes. */
+    public static WorkerProcessSession start(WorkerProcessConfiguration configuration)
+            throws WorkerProcessLaunchException {
+        Objects.requireNonNull(configuration, "configuration");
+        Process process = new WorkerProcessLauncher().launch(configuration);
+        try {
+            return new WorkerProcessSession(process, configuration);
+        } catch (RuntimeException failure) {
+            process.destroyForcibly();
+            throw failure;
+        }
+    }
+
+    /** Sends one already-serialized JSON object frame to the worker. */
+    public synchronized void sendFrame(String jsonObject) throws IOException {
+        WorkerProcessSessionState current = lifecycle.state();
+        if (current != WorkerProcessSessionState.STARTING && current != WorkerProcessSessionState.READY) {
+            throw new IllegalStateException("Cannot send frames while worker session is " + current);
+        }
+        if (!process.isAlive()) {
+            markUnhealthy();
+            throw new IOException("Worker process is not running");
+        }
+        input.writeFrame(jsonObject);
+    }
+
+    /** Returns the next stdout frame, EOF, or terminal framing failure. */
+    public WorkerProcessOutputEvent nextOutputEvent(Duration timeout) throws InterruptedException {
+        return stdout.nextEvent(timeout);
+    }
+
+    /** Marks the session READY after the caller has validated the HELLO/READY handshake. */
+    public void markReady() {
+        lifecycle.transitionTo(WorkerProcessSessionState.READY);
+    }
+
+    /** Marks a non-terminal session unhealthy after protocol or process failure. */
+    public void markUnhealthy() {
+        WorkerProcessSessionState current = lifecycle.state();
+        if (current == WorkerProcessSessionState.STARTING || current == WorkerProcessSessionState.READY
+                || current == WorkerProcessSessionState.DRAINING) {
+            lifecycle.transitionTo(WorkerProcessSessionState.UNHEALTHY);
+        }
+    }
+
+    /** Waits for process exit; unexpected exit marks a live session unhealthy. */
+    public boolean awaitExit(Duration timeout) throws InterruptedException {
+        Objects.requireNonNull(timeout, "timeout");
+        if (timeout.isNegative()) {
+            throw new IllegalArgumentException("timeout must not be negative");
+        }
+        boolean exited = process.waitFor(toNanos(timeout), TimeUnit.NANOSECONDS);
+        if (exited) {
+            markUnhealthy();
+        }
+        return exited;
+    }
+
+    public WorkerProcessSessionState state() {
+        return lifecycle.state();
+    }
+
+    public boolean isAlive() {
+        return process.isAlive();
+    }
+
+    public long processId() {
+        return process.pid();
+    }
+
+    /** Sensitive operator-only diagnostics; never forward this snapshot to workflow callers. */
+    public byte[] diagnosticSnapshot() {
+        return diagnostics.snapshot();
+    }
+
+    public long diagnosticBytesReceived() {
+        return diagnostics.totalWritten();
+    }
+
+    /**
+     * Closes stdin, waits for the configured drain interval, then terminates
+     * and finally force-kills the process if it does not exit. All waits are bounded.
+     */
+    public synchronized void shutdown() throws IOException, InterruptedException {
+        if (!closing.compareAndSet(false, true)) {
+            return;
+        }
+
+        WorkerProcessSessionState current = lifecycle.state();
+        if (current == WorkerProcessSessionState.STARTING || current == WorkerProcessSessionState.READY) {
+            lifecycle.transitionTo(WorkerProcessSessionState.DRAINING);
+        }
+
+        IOException cleanupFailure = null;
+        try {
+            process.getOutputStream().close();
+        } catch (IOException failure) {
+            cleanupFailure = failure;
+        }
+
+        boolean exited = process.waitFor(toNanos(configuration.drainTimeout()), TimeUnit.NANOSECONDS);
+        if (!exited) {
+            process.destroy();
+            exited = process.waitFor(toNanos(configuration.terminationTimeout()), TimeUnit.NANOSECONDS);
+        }
+        if (!exited) {
+            process.destroyForcibly();
+            exited = process.waitFor(toNanos(configuration.terminationTimeout()), TimeUnit.NANOSECONDS);
+        }
+
+        if (!exited) {
+            markUnhealthy();
+            throw new IOException("Worker process did not exit after bounded graceful and forced termination");
+        }
+
+        try {
+            stdout.close(configuration.terminationTimeout());
+        } catch (IOException failure) {
+            cleanupFailure = combine(cleanupFailure, failure);
+        }
+        try {
+            stderr.close(configuration.terminationTimeout());
+        } catch (IOException failure) {
+            cleanupFailure = combine(cleanupFailure, failure);
+        }
+
+        current = lifecycle.state();
+        if (current != WorkerProcessSessionState.STOPPED) {
+            lifecycle.transitionTo(WorkerProcessSessionState.STOPPED);
+        }
+        if (cleanupFailure != null) {
+            throw cleanupFailure;
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        try {
+            shutdown();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while shutting down worker process", interrupted);
+        }
+    }
+
+    private static IOException combine(IOException existing, IOException next) {
+        if (existing == null) {
+            return next;
+        }
+        existing.addSuppressed(next);
+        return existing;
+    }
+
+    private static long toNanos(Duration duration) {
+        try {
+            return duration.toNanos();
+        } catch (ArithmeticException overflow) {
+            return Long.MAX_VALUE;
+        }
+    }
+}
