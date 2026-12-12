@@ -58,10 +58,24 @@ Direct session shutdown also closes admission and waits a bounded interval
 before closing stdin. The coordinator does not claim a graceful drain when
 the acknowledgement is absent.
 
-CANCEL semantics, multiplexing, remote transport, and package activation
-remain out of scope. Cancellation remains a separate follow-up because it
-requires an externally observable in-flight invocation handle and explicit
-cancellation-token semantics.
+Cooperative cancellation is exposed through
+`WorkerProcessInvoker.start(...)`, which returns a caller-visible
+`WorkerProcessInvocationHandle` while the invocation runs on a dedicated
+daemon thread. The handle sends a schema-validated CANCEL frame containing the
+exact invocation ID and request cancellation token, then waits for a caller-
+supplied grace period. Cancellation is confirmed only by a schema-valid
+FAILED/CANCELLED result. A normal success/failure result means the invocation
+completed without confirmed cancellation. If no terminal result arrives within
+the grace period, the host marks the session unhealthy and performs bounded
+termination; the handle reports `OUTCOME_UNKNOWN`, never success and never a
+retry. Cancellation is rejected unless the exact host-selected worker
+implementation advertised `cancellationSupported=true`. The synchronous
+`invoke(...)` API remains available for non-cancellable work.
+
+Cancellation remains cooperative, not preemptive: a worker may ignore CANCEL.
+The host does not claim that killing the process proves the operation did not
+run or roll back external side effects. Multiplexing, remote transport, and
+package activation remain out of scope.
 
 The launcher does not invoke a shell, download artifacts, or execute package
 archives. The process boundary is not a malicious-code sandbox. The host must
