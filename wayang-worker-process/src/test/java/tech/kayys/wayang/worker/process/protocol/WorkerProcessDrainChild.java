@@ -17,7 +17,7 @@ public final class WorkerProcessDrainChild {
                 return;
             }
             System.out.println("""
-                    {"type":"READY","description":{"protocolVersions":["1.0"],"workerId":"drain-worker","capabilities":[{"capabilityId":"math.solve","versions":["1.0.0"],"implementationId":"impl.test","inputSchemaRef":"https://example.test/in.json","outputSchemaRef":"https://example.test/out.json","idempotent":true,"cancellationSupported":false}],"features":[],"limits":{"maxRequestBytes":4096,"maxResponseBytes":4096,"maxConcurrency":1}}
+                    {"type":"READY","description":{"protocolVersions":["1.0"],"workerId":"drain-worker","capabilities":[{"capabilityId":"math.solve","versions":["1.0.0"],"implementationId":"impl.test","inputSchemaRef":"https://example.test/in.json","outputSchemaRef":"https://example.test/out.json","idempotent":true,"cancellationSupported":false}],"features":[],"limits":{"maxRequestBytes":4096,"maxResponseBytes":4096,"maxConcurrency":1}}}
                     """.strip());
             System.out.flush();
             String drain = reader.readLine();
