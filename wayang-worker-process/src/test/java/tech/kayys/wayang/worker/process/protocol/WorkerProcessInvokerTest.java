@@ -77,6 +77,28 @@ class WorkerProcessInvokerTest {
         }
     }
 
+    @Test
+    void rejectsRequestLargerThanWorkerAdvertisedLimitBeforeSending() throws Exception {
+        try (WorkerProcessSession session = ready("success", Duration.ofSeconds(3))) {
+            String oversized = request().replace("\\"inputs\\":{}",
+                    "\\"inputs\\":{\\"payload\\":{\\"type\\":\\"string\\",\\"schemaVersion\\":\\"1.0\\",\\"value\\":\\""
+                            + "x".repeat(5000) + "\\"}}");
+            assertThrows(WorkerProcessProtocolException.class,
+                    () -> new WorkerProcessInvoker().invoke(session, expected(), oversized));
+            assertEquals(WorkerProcessSessionState.READY, session.state());
+        }
+    }
+
+    @Test
+    void rejectsResponseLargerThanWorkerAdvertisedLimitAsUnknownOutcome() throws Exception {
+        WorkerProcessSession session = ready("response-limit", Duration.ofSeconds(3));
+        WorkerProcessInvocationException failure = assertThrows(WorkerProcessInvocationException.class,
+                () -> new WorkerProcessInvoker().invoke(session, expected(), request()));
+        assertTrue(failure.outcomeUnknown());
+        assertEquals(WorkerProcessSessionState.STOPPED, session.state());
+        assertFalse(session.isAlive());
+    }
+
     private static WorkerProcessSession ready(String mode, Duration invocationTimeout) throws Exception {
         boolean windows = System.getProperty("os.name").toLowerCase().contains("win");
         Path java = Path.of(System.getProperty("java.home"), "bin", windows ? "java.exe" : "java").toAbsolutePath();
