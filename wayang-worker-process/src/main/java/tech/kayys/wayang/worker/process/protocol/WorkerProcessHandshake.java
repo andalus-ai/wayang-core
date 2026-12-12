@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Objects;
 
 import tech.kayys.wayang.worker.process.protocol.WorkerProcessOutputEvent.Kind;
+import tech.kayys.wayang.worker.process.session.WorkerProcessSession;
 
 /** Performs the bounded HELLO/READY handshake and verifies the selected worker binding. */
 public final class WorkerProcessHandshake {
