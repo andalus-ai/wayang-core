@@ -17,6 +17,8 @@
         <includes>
           <include>process-frame.schema.json</include>
           <include>worker-description.schema.json</include>
+          <include>invocation-request.schema.json</include>
+          <include>invocation-response.schema.json</include>
         </includes>
         <targetPath>schemas/worker-protocol/v1</targetPath>
       </resource>

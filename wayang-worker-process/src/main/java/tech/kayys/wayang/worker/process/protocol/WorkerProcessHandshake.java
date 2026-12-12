@@ -46,7 +46,7 @@ public final class WorkerProcessHandshake {
             if (System.nanoTime() >= deadline) {
                 throw new WorkerProcessProtocolException("Worker startup deadline expired during handshake");
             }
-            session.markReady();
+            session.markReady(description);
             return description;
         } catch (IOException | RuntimeException failure) {
             session.markUnhealthy();

@@ -31,6 +31,7 @@ public final class WorkerProcessSession implements AutoCloseable {
     private final BoundedDiagnosticBuffer diagnostics;
     private final WorkerProcessSessionLifecycle lifecycle = new WorkerProcessSessionLifecycle();
     private final AtomicBoolean closing = new AtomicBoolean();
+    private volatile tech.kayys.wayang.worker.process.protocol.WorkerProcessDescription workerDescription;
 
     private WorkerProcessSession(Process process, WorkerProcessConfiguration configuration) {
         this.process = process;
@@ -95,6 +96,26 @@ public final class WorkerProcessSession implements AutoCloseable {
         lifecycle.transitionTo(WorkerProcessSessionState.READY);
     }
 
+    /** Stores the validated worker limits and description before admitting invocations. */
+    public void markReady(tech.kayys.wayang.worker.process.protocol.WorkerProcessDescription description) {
+        Objects.requireNonNull(description, "description");
+        if (!process.isAlive()) {
+            markUnhealthy();
+            throw new IllegalStateException("Cannot mark an exited worker READY");
+        }
+        this.workerDescription = description;
+        lifecycle.transitionTo(WorkerProcessSessionState.READY);
+    }
+
+    /** Returns the description accepted by the startup handshake. */
+    public tech.kayys.wayang.worker.process.protocol.WorkerProcessDescription workerDescription() {
+        tech.kayys.wayang.worker.process.protocol.WorkerProcessDescription description = workerDescription;
+        if (description == null || lifecycle.state() != WorkerProcessSessionState.READY) {
+            throw new IllegalStateException("Worker description is available only for a READY session");
+        }
+        return description;
+    }
+
     /** Marks a non-terminal session unhealthy after protocol or process failure. */
     public void markUnhealthy() {
         WorkerProcessSessionState current = lifecycle.state();
@@ -123,6 +144,11 @@ public final class WorkerProcessSession implements AutoCloseable {
     /** Startup deadline configured for this worker process. */
     public Duration startupTimeout() {
         return configuration.startupTimeout();
+    }
+
+    /** Invocation deadline configured for this worker process. */
+    public Duration invocationTimeout() {
+        return configuration.invocationTimeout();
     }
 
     public WorkerProcessSessionState state() {
