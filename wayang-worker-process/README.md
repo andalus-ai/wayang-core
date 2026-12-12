@@ -15,15 +15,27 @@ This module contains the experimental local worker-process transport.
 - `WorkerProcessSession`, which owns the child process and all standard
   streams, sends and receives transport frames, waits for process exit, and
   performs bounded graceful/forced termination and stream cleanup.
+- A canonical-schema-backed JSON codec for HELLO/READY frames and worker
+  descriptions. The module packages the repository's v1 schemas as resources;
+  it does not maintain a second copy of those schemas.
+- A bounded startup handshake that verifies protocol compatibility, configured
+  worker identity, exact capability/version/implementation binding, and
+  required features before the session can transition to READY.
 
 ## Session responsibilities and boundaries
 
-The session supervisor owns process and stream lifecycle only. It does not yet
-interpret HELLO/READY or INVOKE/RESULT messages, validate worker identity or
-capabilities, or implement cancellation and DRAIN/DRAINED protocol semantics.
-The caller must validate the startup handshake before calling `markReady()`.
-The JSONL frame reader/writer enforce framing shape and byte limits, not JSON
-syntax or canonical JSON Schema validity.
+The session supervisor continues to own process and stream lifecycle only.
+`WorkerProcessHandshake` performs the startup protocol separately: it sends
+HELLO, waits within the configured startup deadline, validates READY and the
+worker description against the canonical v1 JSON Schemas, checks the exact
+host-selected implementation binding and required features, then calls
+`markReady()`. Any failed handshake marks the session unhealthy and performs
+bounded shutdown before returning the error. The frame reader/writer still
+only enforce JSONL framing, UTF-8 validity, and byte limits; JSON syntax and
+schema validation belong to the protocol codec.
+
+The handshake does not yet implement INVOKE/RESULT correlation, cancellation,
+DRAIN/DRAINED semantics, retries, remote transport, or package activation.
 
 The launcher does not invoke a shell, download artifacts, or execute package
 archives. The process boundary is not a malicious-code sandbox. The host must
