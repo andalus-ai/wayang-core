@@ -234,6 +234,13 @@ public final class WorkerProcessSession implements AutoCloseable {
         }
 
         try {
+            WorkerProcessSessionState beforeShutdown = lifecycle.state();
+            if (beforeShutdown == WorkerProcessSessionState.READY
+                    && !admission.closeAndAwaitIdle(configuration.drainTimeout())) {
+                markUnhealthy();
+            } else if (beforeShutdown != WorkerProcessSessionState.READY) {
+                admission.closeAndAwaitIdle(Duration.ZERO);
+            }
             shutdownOwnedProcess();
         } catch (InterruptedException interrupted) {
             closing.set(false);
