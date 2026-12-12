@@ -23,9 +23,9 @@ public final class WorkerProcessInvocationChild {
                         "implementationId":"impl.test","inputSchemaRef":"https://example.test/in.json",
                         "outputSchemaRef":"https://example.test/out.json","idempotent":true,
                         "cancellationSupported":false}],
-                      "features":[],"limits":{"maxRequestBytes":4096,"maxResponseBytes":4096,"maxConcurrency":1}
+                      "features":[],"limits":{"maxRequestBytes":4096,"maxResponseBytes":%s,"maxConcurrency":1}
                     }}
-                    """.replace("\n", ""));
+                    """.formatted("response-limit".equals(mode) ? "100" : "4096").replace("\n", ""));
             System.out.flush();
             String invoke = reader.readLine();
             if (invoke == null || !invoke.contains("\"INVOKE\"")) {
