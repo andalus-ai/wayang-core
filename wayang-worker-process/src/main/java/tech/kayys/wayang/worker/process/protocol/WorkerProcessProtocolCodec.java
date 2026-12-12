@@ -78,6 +78,32 @@ public final class WorkerProcessProtocolCodec {
         return toDescription(description);
     }
 
+    /** Encodes the canonical DRAIN control frame. */
+    public String encodeDrain() throws WorkerProcessProtocolException {
+        ObjectNode drain = mapper.createObjectNode();
+        drain.put("type", "DRAIN");
+        validate(processSchema, drain, "DRAIN frame");
+        try {
+            return mapper.writeValueAsString(drain);
+        } catch (IOException failure) {
+            throw new WorkerProcessProtocolException("Unable to encode DRAIN frame", failure);
+        }
+    }
+
+    /** Validates the worker's terminal DRAINED acknowledgement. */
+    public void decodeDrained(String frame) throws WorkerProcessProtocolException {
+        final JsonNode root;
+        try {
+            root = mapper.readTree(frame);
+        } catch (IOException failure) {
+            throw new WorkerProcessProtocolException("Worker emitted malformed DRAINED JSON", failure);
+        }
+        validate(processSchema, root, "DRAINED frame");
+        if (!"DRAINED".equals(root.path("type").asText())) {
+            throw new WorkerProcessProtocolException("Expected DRAINED acknowledgement");
+        }
+    }
+
     /** Validates a logical invocation request and wraps it in an INVOKE process frame. */
     public EncodedInvocation encodeInvocation(String requestJson) throws WorkerProcessProtocolException {
         final JsonNode request;
