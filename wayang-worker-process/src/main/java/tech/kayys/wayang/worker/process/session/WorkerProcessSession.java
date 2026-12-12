@@ -120,6 +120,11 @@ public final class WorkerProcessSession implements AutoCloseable {
         return exited;
     }
 
+    /** Startup deadline configured for this worker process. */
+    public Duration startupTimeout() {
+        return configuration.startupTimeout();
+    }
+
     public WorkerProcessSessionState state() {
         return lifecycle.state();
     }
