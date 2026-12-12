@@ -68,6 +68,11 @@ public final class WorkerProcessInvocationHandle {
         return completion.get(toNanos(timeout), TimeUnit.NANOSECONDS);
     }
 
+    /** Uses the worker-process configuration's cancellation grace period. */
+    public WorkerProcessCancellationResult cancel() throws IOException, InterruptedException {
+        return cancel(session.cancellationGracePeriod());
+    }
+
     /**
      * Requests cooperative cancellation and waits no longer than grace for a terminal result.
      * A timeout causes bounded worker termination and returns OUTCOME_UNKNOWN; it never retries.
