@@ -77,8 +77,10 @@ public final class WorkerProcessSession implements AutoCloseable {
     /** Returns the next stdout frame, EOF, or terminal framing failure. */
     public WorkerProcessOutputEvent nextOutputEvent(Duration timeout) throws InterruptedException {
         WorkerProcessOutputEvent event = stdout.nextEvent(timeout);
+        WorkerProcessSessionState current = lifecycle.state();
         if (event != null && (event.kind() == WorkerProcessOutputEvent.Kind.EOF
-                || event.kind() == WorkerProcessOutputEvent.Kind.FAILURE)) {
+                || event.kind() == WorkerProcessOutputEvent.Kind.FAILURE)
+                && (current == WorkerProcessSessionState.STARTING || current == WorkerProcessSessionState.READY)) {
             markUnhealthy();
         }
         return event;
@@ -185,6 +187,8 @@ public final class WorkerProcessSession implements AutoCloseable {
             throw new IOException("Worker process did not exit after bounded graceful and forced termination");
         }
 
+        stdout.await(configuration.terminationTimeout());
+        stderr.await(configuration.terminationTimeout());
         try {
             stdout.close(configuration.terminationTimeout());
         } catch (IOException failure) {
