@@ -49,8 +49,19 @@ executed the request and a late response must not be mistaken for a later
 invocation. A schema-valid FAILED response is returned as a known result with
 its stable error code and retryable flag; retry policy remains with the caller.
 
-Cancellation/CANCEL, DRAIN/DRAINED semantics, multiplexing, remote transport,
-and package activation remain out of scope.
+`WorkerProcessDrainCoordinator` coordinates the canonical DRAIN/DRAINED
+exchange. It closes invocation admission before waiting for the active
+single-flight invocation, transitions the session to DRAINING, sends DRAIN,
+and accepts only a schema-valid DRAINED acknowledgement. Missing, malformed,
+or late acknowledgements trigger the session's bounded termination path.
+Direct session shutdown also closes admission and waits a bounded interval
+before closing stdin. The coordinator does not claim a graceful drain when
+the acknowledgement is absent.
+
+CANCEL semantics, multiplexing, remote transport, and package activation
+remain out of scope. Cancellation remains a separate follow-up because it
+requires an externally observable in-flight invocation handle and explicit
+cancellation-token semantics.
 
 The launcher does not invoke a shell, download artifacts, or execute package
 archives. The process boundary is not a malicious-code sandbox. The host must
