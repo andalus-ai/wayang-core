@@ -21,6 +21,7 @@ public final class WorkerProcessSessionLifecycle {
     private static boolean allowed(WorkerProcessSessionState current, WorkerProcessSessionState next) {
         return switch (current) {
             case STARTING -> next == WorkerProcessSessionState.READY
+                    || next == WorkerProcessSessionState.DRAINING
                     || next == WorkerProcessSessionState.UNHEALTHY
                     || next == WorkerProcessSessionState.STOPPED;
             case READY -> next == WorkerProcessSessionState.DRAINING
