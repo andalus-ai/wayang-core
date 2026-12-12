@@ -118,17 +118,16 @@ public final class WorkerProcessInvocationHandle {
         }
     }
 
-    private void terminateUnknown(Throwable cause) throws IOException, InterruptedException {
+    private void terminateUnknown(Throwable cause) throws InterruptedException {
         session.markUnhealthy();
         try {
             session.shutdown();
-        } catch (IOException | InterruptedException cleanupFailure) {
+        } catch (IOException cleanupFailure) {
             cause.addSuppressed(cleanupFailure);
-            if (cleanupFailure instanceof InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw interrupted;
-            }
-            throw (IOException) cleanupFailure;
+        } catch (InterruptedException interrupted) {
+            cause.addSuppressed(interrupted);
+            Thread.currentThread().interrupt();
+            throw interrupted;
         }
     }
 
