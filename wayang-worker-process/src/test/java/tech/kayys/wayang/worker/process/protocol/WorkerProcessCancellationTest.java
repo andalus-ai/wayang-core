@@ -36,11 +36,10 @@ class WorkerProcessCancellationTest {
 
     @Test
     void refusesCancellationWhenSelectedImplementationDoesNotAdvertiseIt() throws Exception {
-        try (WorkerProcessSession session = ready("ack")) {
-            String noCancellation = session.workerDescription().capabilities().get(0).capabilityId();
-            assertEquals("math.solve", noCancellation);
-            // The capability advertised by this fixture supports cancellation; a separate
-            // non-cancellable implementation remains covered by the synchronous invoker tests.
+        try (WorkerProcessSession session = ready("unsupported")) {
+            assertThrows(WorkerProcessProtocolException.class,
+                    () -> new WorkerProcessInvoker().start(session, expected(), request()));
+            assertEquals(WorkerProcessSessionState.READY, session.state());
         }
     }
 
