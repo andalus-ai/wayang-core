@@ -83,6 +83,8 @@ class PluginDescriptorTest {
 
     private static ComponentDescriptor component(String id) {
         return new ComponentDescriptor(ComponentId.of(id), SemanticVersion.parse("1.0.0"),
-            ComponentKind.of("connector"), "CSV reader", null, List.of(), List.of(), Set.of(), Map.of());
+            ComponentKind.of("connector"), "CSV reader", null, List.of(), List.of(), null,
+            new ComponentExecutionCapabilities(Set.of(ExecutionMode.EMBEDDED), StateModel.STATELESS,
+                false, false, false), Map.of());
     }
 }
