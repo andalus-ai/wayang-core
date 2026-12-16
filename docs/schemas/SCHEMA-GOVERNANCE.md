@@ -19,6 +19,8 @@ Positive compatibility fixtures:
 
 - `plugin-manifest/v1/examples/valid-minimal.json` covers the smallest valid legacy manifest.
 - `plugin-manifest/v1/examples/valid-with-dependency.json` covers multiple contributed components, prerelease SemVer, optional dependency declarations, and multiple permissions.
+- `plugin-manifest/v2/examples/valid-full-stack.json` covers a package declaring Studio and runtime contributions with an explicit target reference.
+- `plugin-manifest/v2/examples/invalid/invalid-surface.json` rejects an unsupported contribution surface.
 - `agent-package/v1/examples/valid-minimal.json` covers a standalone agent package with typed input/output schemas.
 - `agent-package/v1/examples/valid-with-dependencies.json` covers plugin/skill dependencies, connection and secret references, requested permissions, triggers and evaluation resources.
 
