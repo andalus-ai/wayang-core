@@ -39,6 +39,19 @@ jobs:
               exit 1
             fi
           done
+      - name: Validate plugin manifest v2 contribution fixtures
+        run: check-jsonschema --schemafile schemas/plugin-manifest/v2/schema.json schemas/plugin-manifest/v2/examples/valid-full-stack.json
+      - name: Ensure every invalid plugin manifest v2 fixture is rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          for fixture in schemas/plugin-manifest/v2/examples/invalid/*.json; do
+            echo "Expecting schema rejection: $fixture"
+            if check-jsonschema --schemafile schemas/plugin-manifest/v2/schema.json "$fixture"; then
+              echo "Invalid plugin manifest v2 fixture unexpectedly passed: $fixture"
+              exit 1
+            fi
+          done
       - name: Validate proposed component descriptor fixture
         run: check-jsonschema --schemafile schemas/component-descriptor/0.1/schema.json schemas/component-descriptor/0.1/examples/minimal.json
       - name: Validate worker protocol v1 positive fixtures
