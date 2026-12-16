@@ -1,0 +1,40 @@
+{
+  "apiVersion": "2.0",
+  "kind": "Plugin",
+  "metadata": {
+    "id": "acme:csv-studio",
+    "version": "2.0.0",
+    "publisher": "Acme",
+    "displayName": "CSV Studio Tools",
+    "license": "Apache-2.0"
+  },
+  "spec": {
+    "pluginApiCompatibility": ">=2.0 <3.0",
+    "contributions": [
+      {
+        "id": "acme:csv-editor",
+        "version": "1.0.0",
+        "kind": "studio.editor",
+        "surface": "studio",
+        "target": "acme:csv-reader",
+        "metadata": {
+          "acme:editor-slot": "component-config"
+        }
+      },
+      {
+        "id": "acme:csv-reader",
+        "version": "1.0.0",
+        "kind": "runtime.component",
+        "surface": "runtime"
+      },
+      {
+        "id": "acme:csv-connector",
+        "version": "1.0.0",
+        "kind": "runtime.connector",
+        "surface": "runtime"
+      }
+    ],
+    "dependencies": [],
+    "permissions": ["filesystem:read"]
+  }
+}
