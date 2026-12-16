@@ -260,3 +260,38 @@ Therefore distinguish three separate operations:
 3. **Runtime plugin lifecycle:** package validation at the runtime, compatibility resolution, code loading, activation, executor binding and safe deactivation.
 
 Console may distribute a signed package and request a deployment, but that does not make it the plugin classloader or execution host. The earlier statement that Console inventory is not an artifact installer remains correct but incomplete if generalized to all Console capabilities; Console does provide artifact storage/distribution and deployment metadata services.
+
+
+## Follow-up audit — Wayang runtime lifecycle observability
+
+Reviewed Wayang `main` on 2026-12-16. This is an implementation inventory, not a proposal to move the in-process listener API into Core.
+
+### Existing Wayang source contracts
+
+| Type / mechanism | Exact source path | Observed contract | Ownership / extraction decision |
+|---|---|---|---|
+| `RuntimeLifecycleEvent` | `wayang-runtime/src/main/java/tech/kayys/wayang/runtime/RuntimeLifecycleEvent.java` | Immutable event with type, component ID, timestamp, optional bounded state and code. Component ID is limited to 256 characters; state/code to 64. Event types cover ready, unhealthy, invocation rejected, draining, closed and start failed. | Wayang runtime-local lifecycle signal. Do not move the Java event directly into Core; it contains a Wayang-specific component lifecycle vocabulary and is not yet a wire contract. |
+| `RuntimeEventListener` | `wayang-runtime/src/main/java/tech/kayys/wayang/runtime/RuntimeEventListener.java` | Optional synchronous observer with a no-op default. Callbacks must return quickly and failures must not affect execution. | Wayang runtime SPI. Not a management transport contract. |
+| `CompositeRuntimeEventListener` | `wayang-runtime/src/main/java/tech/kayys/wayang/runtime/CompositeRuntimeEventListener.java` | Ordered synchronous fan-out; isolates each observer's `RuntimeException`; empty composition is no-op. | Wayang runtime utility. |
+| `RuntimeLifecycleMetrics` / snapshot | `wayang-observability/src/main/java/tech/kayys/wayang/observability/` | Process-local cumulative counters by event type only, plus total and latest event timestamp. Snapshot is immutable but weakly consistent during concurrent updates. | Optional Wayang diagnostic collector. Snapshot is a local read model, not a durable or portable management DTO. |
+| `OpenTelemetryRuntimeEventListener` | `wayang-observability-otel/src/main/java/tech/kayys/wayang/observability/otel/OpenTelemetryRuntimeEventListener.java` | Adds one counter, `wayang.runtime.lifecycle.events`, with only the `event.type` attribute. Host supplies the Meter and owns SDK/provider/exporter lifecycle. | Optional Wayang adapter. OpenTelemetry API integration is not a shared Core contract. |
+
+### Data and trust boundary
+
+- Lifecycle events are bounded and intentionally exclude process command/path/environment, stderr, exception text, credentials, workflow payloads and arbitrary attributes.
+- The in-memory metrics snapshot aggregates by event type only. It does not expose component IDs, worker IDs, tenant IDs, workflow IDs or event codes as metric dimensions.
+- Listener delivery is synchronous and best-effort. The composite isolates observer runtime exceptions, but it does not provide durable buffering, replay, acknowledgement, or exactly-once delivery.
+- The OpenTelemetry bridge emits a metric counter; it does not define log, trace, event transport, correlation propagation, or remote management ingestion.
+- The snapshot must not be serialized and sent through the current management client by assumption. It is a local diagnostic view with weakly consistent cumulative counters, not a versioned management wire message.
+
+### Management-plane relationship
+
+The current runtime management protocol inventory above covers registration, heartbeat, inventory, command polling and acknowledgements. The Wayang `wayang-management-client` README likewise describes those five REST/JSON operations and explicitly leaves scheduling/retry policy to the host. The reviewed lifecycle observability implementation does not add a management telemetry endpoint or a remote event-delivery contract.
+
+**Decision:** keep the current event/listener/metrics/OTel types in Wayang. Do not add a parallel metrics DTO to `wayang-management-client`, and do not promote `RuntimeLifecycleMetricsSnapshot` into Core. A future Console telemetry path must be designed as a separate, versioned, bounded management protocol slice in Core after the existing protobuf and REST surfaces are reconciled. That contract should explicitly decide event versus aggregate metric transport, time windows, sequence/cursor semantics, buffering, delivery/acknowledgement, expiry, payload limits, privacy and compatibility. Console persistence/aggregation remains Console-owned; runtime collection and buffering remain Wayang-owned.
+
+### Remaining source audit
+
+- [ ] Reconcile the existing management protobuf RPC surface with the REST/JSON Console implementation and Wayang management client before extending either.
+- [ ] Define the first concrete fleet-observability use case and required data freshness/retention before selecting event streaming versus periodic aggregate reporting.
+- [ ] Add Core-owned golden fixtures and compatibility tests only after a versioned wire contract is agreed.
