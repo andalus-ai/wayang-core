@@ -36,8 +36,8 @@ class PluginContributionInventoryTest {
 
         var inventory = new PluginContributionInventory(List.of(contribution));
 
-        assertEquals("acme:panel", inventory.contributions().getFirst().id().toString());
-        assertEquals("acme:agent", inventory.contributions().getFirst().targetId().toString());
+        assertEquals("acme:panel", inventory.contributions().get(0).id().toString());
+        assertEquals("acme:agent", inventory.contributions().get(0).targetId().toString());
         assertEquals(List.of(contribution), inventory.byKind(customKind));
     }
 
@@ -65,7 +65,7 @@ class PluginContributionInventoryTest {
         metadata.put("acme:slot", "changed");
 
         assertEquals(1, inventory.contributions().size());
-        assertEquals("toolbar", inventory.contributions().getFirst().metadata().get("acme:slot"));
+        assertEquals("toolbar", inventory.contributions().get(0).metadata().get("acme:slot"));
         assertThrows(UnsupportedOperationException.class,
                 () -> inventory.contributions().clear());
     }
