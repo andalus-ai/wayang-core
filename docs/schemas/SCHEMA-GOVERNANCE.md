@@ -5,6 +5,7 @@
 | Contract | Schema path | Status | Compatibility rule |
 |---|---|---|---|
 | Existing Wayang plugin manifest | `schemas/plugin-manifest/v1/schema.json` | Compatibility baseline, copied from Wayang runtime | Preserve its shape and validation semantics; changes require a new schema version or an explicitly compatible additive revision |
+| Wayang plugin manifest v2 | `schemas/plugin-manifest/v2/schema.json` | Experimental typed contribution inventory | Separate versioned contract; v1 remains unchanged; declarations do not activate or authorize contributions |
 | Core component descriptor | `schemas/component-descriptor/0.1/schema.json` | Experimental proposal | Not a serialization claim about existing Wayang Java classes |
 | Wayang Agent Package | `schemas/agent-package/v1/schema.json` | Experimental proposed interchange contract | New package kind; does not change the legacy Plugin manifest or claim an installer exists |
 
