@@ -41,11 +41,11 @@
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
-- [ ] Move canonical runtime management protocol source into Core.
-- [ ] Cover enrollment, registration, heartbeat, inventory, typed commands and acknowledgements.
-- [ ] Define compatibility negotiation and additive evolution rules.
-- [ ] Generate/consume server and client types from the same source.
-- [ ] Keep Console persistence and application services local.
+- [ ] Reconcile the implemented REST/JSON contract with the schema-only protobuf contract before extraction ([contract inventory](inventory/CONTRACT-INVENTORY.md)); current credentials, tenant binding, payload encoding and acknowledgement semantics are not wire-equivalent.
+- [ ] Approve one canonical production transport (REST/JSON, or a complete five-operation REST + gRPC support matrix) and a field-level mapping for enrollment, heartbeat, inventory, commands and acknowledgements.
+- [ ] Add real Wayang-client/Console-adapter conformance tests, including credential expiry/revocation, retries, additive compatibility and rollback, before moving the canonical source.
+- [ ] Only then move the canonical, versioned management contract into Core and generate/consume server and client types from the same source.
+- [ ] Keep Console persistence, authorization and application services local.
 
 ## C5 — Worker contracts
 - [x] Record the proposed language-neutral invocation/result/error envelope, delivery semantics, security boundary and lifecycle model ([design](sdk/WORKER-CONTRACT-DESIGN.md), [ADR-0004](adr/ADR-0004-worker-invocation-contract.md)); design only, not a released or implemented protocol.
