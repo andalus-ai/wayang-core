@@ -37,6 +37,8 @@
 - [ ] Extract a minimal plugin author API.
 - [ ] Separate author API from host-specific discovery SPI.
 - [ ] Define contribution inventory and lifecycle capability declarations.
+- [x] Define an experimental typed contribution inventory and plugin manifest v2 schema ([ADR-0006](adr/ADR-0006-typed-plugin-contribution-inventory.md)); package profile is derived from Studio/runtime contribution surfaces.
+- [ ] Define lifecycle capability declarations and kind-specific contracts; the current inventory is descriptive metadata only.
 - [ ] Provide a sample plugin and conformance tests.
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
