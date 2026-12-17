@@ -94,6 +94,16 @@ class PluginManifestParserTest {
         assertThrows(PluginManifestParseException.class, () -> parser.parse(duplicate));
     }
     @Test
+    void exposesDeterministicSchemaViolations() {
+        String invalid = """
+                {"apiVersion":"2.0","kind":"Plugin","metadata":{"id":"bad id","version":"1.0","publisher":""},"spec":{}}
+                """;
+        var violations = new PluginManifestValidatorTestAccess().validate(invalid);
+        assertFalse(violations.isEmpty());
+        assertEquals(violations.stream().sorted().toList(), violations);
+    }
+
+    @Test
     void parsesPublishedGoldenFixturesForBothSupportedVersions() throws Exception {
         var v1Minimal = parseFixture("/fixtures/plugin-manifest/v1/valid-minimal.json");
         var v1Dependencies = parseFixture("/fixtures/plugin-manifest/v1/valid-with-dependency.json");
@@ -110,6 +120,12 @@ class PluginManifestParserTest {
         try (var stream = PluginManifestParserTest.class.getResourceAsStream(resource)) {
             if (stream == null) throw new IllegalStateException("Missing test fixture " + resource);
             return parser.parse(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private static final class PluginManifestValidatorTestAccess {
+        private java.util.List<String> validate(String json) {
+            return PluginManifestValidator.fromClasspath().validate(json);
         }
     }
 
