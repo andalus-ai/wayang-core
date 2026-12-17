@@ -11,7 +11,7 @@ The `wayang-core-plugin-manifest` module parses supported JSON manifest versions
 
 ## Validation boundary
 
-`PluginManifestParser` performs structural and value validation needed to create the immutable model. It is not a replacement for JSON Schema validation: callers should validate against the published schema before parsing. It does not verify signatures, artifact digests, dependency availability, compatibility ranges, permissions, tenant authorization, or activation safety.
+`PluginManifestParser` validates against the bundled versioned JSON Schema before creating the immutable model, then applies semantic model checks. The bundled schema snapshots are synchronized against the canonical repository schemas in CI. It does not verify signatures, artifact digests, dependency availability, compatibility ranges, permissions, tenant authorization, or activation safety.
 
 ## Compatibility boundary
 
