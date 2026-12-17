@@ -74,7 +74,7 @@ class PluginManifestParserTest {
                    {"id":"acme:editor","version":"1.0.0","kind":"studio.editor","surface":"runtime"}
                  ]}}
                 """;
-        assertThrows(PluginManifestParseException.class, () -> parser.parse(json));
+        assertThrows(PluginManifestValidationException.class, () -> parser.parse(json));
     }
 
     @Test
@@ -93,4 +93,24 @@ class PluginManifestParserTest {
                 """;
         assertThrows(PluginManifestParseException.class, () -> parser.parse(duplicate));
     }
+    @Test
+    void parsesPublishedGoldenFixturesForBothSupportedVersions() throws Exception {
+        var v1Minimal = parseFixture("/fixtures/plugin-manifest/v1/valid-minimal.json");
+        var v1Dependencies = parseFixture("/fixtures/plugin-manifest/v1/valid-with-dependency.json");
+        var v2FullStack = parseFixture("/fixtures/plugin-manifest/v2/valid-full-stack.json");
+
+        assertTrue(v1Minimal.isLegacyV1());
+        assertEquals(2, v1Minimal.legacyComponents().size());
+        assertTrue(v1Dependencies.dependencies().get(0).optional());
+        assertEquals("FULL_STACK", v2FullStack.contributionInventory().packageProfile().name());
+        assertEquals(3, v2FullStack.contributionInventory().contributions().size());
+    }
+
+    private PluginManifestDocument parseFixture(String resource) throws Exception {
+        try (var stream = PluginManifestParserTest.class.getResourceAsStream(resource)) {
+            if (stream == null) throw new IllegalStateException("Missing test fixture " + resource);
+            return parser.parse(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
 }
