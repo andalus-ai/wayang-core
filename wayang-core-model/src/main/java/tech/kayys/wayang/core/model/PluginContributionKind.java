@@ -17,6 +17,10 @@ public record PluginContributionKind(String value, PluginContributionSurface sur
         if (!FORMAT.matcher(value).matches()) {
             throw new IllegalArgumentException("Invalid plugin contribution kind: " + value);
         }
+        PluginContributionSurface expected = expectedSurface(value);
+        if (expected != null && expected != surface) {
+            throw new IllegalArgumentException("Contribution kind '" + value + "' requires surface " + expected);
+        }
     }
 
     public static final PluginContributionKind RUNTIME_COMPONENT =
@@ -45,6 +49,16 @@ public record PluginContributionKind(String value, PluginContributionSurface sur
             new PluginContributionKind("runtime.migration", PluginContributionSurface.RUNTIME);
     public static final PluginContributionKind DEPLOYMENT_ARTIFACT =
             new PluginContributionKind("runtime.deployment-artifact", PluginContributionSurface.RUNTIME);
+
+    private static PluginContributionSurface expectedSurface(String value) {
+        return switch (value) {
+            case "runtime.component", "runtime.executor", "runtime.connector", "runtime.connector-collection",
+                    "runtime.validator", "runtime.migration", "runtime.deployment-artifact" -> PluginContributionSurface.RUNTIME;
+            case "authoring.capability-pack", "authoring.node-descriptor", "studio.editor",
+                    "studio.inspector", "studio.navigation", "studio.template" -> PluginContributionSurface.STUDIO;
+            default -> null;
+        };
+    }
 
     @Override
     public String toString() {

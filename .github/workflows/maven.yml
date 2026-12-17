@@ -41,6 +41,10 @@ jobs:
           done
       - name: Validate plugin manifest v2 contribution fixtures
         run: check-jsonschema --schemafile schemas/plugin-manifest/v2/schema.json schemas/plugin-manifest/v2/examples/valid-full-stack.json
+      - name: Ensure bundled manifest schemas match canonical schemas
+        run: |
+          cmp schemas/plugin-manifest/v1/schema.json wayang-core-plugin-manifest/src/main/resources/schemas/plugin-manifest/v1/schema.json
+          cmp schemas/plugin-manifest/v2/schema.json wayang-core-plugin-manifest/src/main/resources/schemas/plugin-manifest/v2/schema.json
       - name: Ensure every invalid plugin manifest v2 fixture is rejected
         shell: bash
         run: |
