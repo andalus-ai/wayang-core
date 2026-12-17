@@ -30,17 +30,24 @@ import tech.kayys.wayang.core.model.SemanticVersion;
 public final class PluginManifestParser {
     private static final String V2 = "2.0";
     private final ObjectMapper mapper;
+    private final PluginManifestValidator validator;
 
     public PluginManifestParser() {
-        this(new ObjectMapper());
+        this(new ObjectMapper(), PluginManifestValidator.fromClasspath());
     }
 
     public PluginManifestParser(ObjectMapper mapper) {
+        this(mapper, PluginManifestValidator.fromClasspath());
+    }
+
+    public PluginManifestParser(ObjectMapper mapper, PluginManifestValidator validator) {
         this.mapper = java.util.Objects.requireNonNull(mapper, "mapper").copy();
+        this.validator = java.util.Objects.requireNonNull(validator, "validator");
     }
 
     public PluginManifestDocument parse(String json) {
         if (json == null || json.isBlank()) throw new PluginManifestParseException("Manifest JSON must not be blank");
+        validator.validateOrThrow(json);
         try {
             JsonNode root = mapper.readTree(json);
             requireObject(root, "manifest");
@@ -198,6 +205,8 @@ public final class PluginManifestParser {
 
     private static String optionalText(JsonNode parent, String field) {
         JsonNode value = parent.get(field);
-        return value == null || value.isNull() ? null : requireText(value, field);
+        if (value == null || value.isNull()) return null;
+        if (!value.isTextual()) throw new PluginManifestParseException(field + " must be a string when present");
+        return value.asText();
     }
 }
