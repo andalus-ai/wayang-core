@@ -23,9 +23,9 @@ import tech.kayys.wayang.core.model.SemanticVersion;
 /**
  * Parses supported plugin manifest versions into immutable Core declarations.
  *
- * <p>This parser performs structural and value validation. Hosts must still
- * validate documents against the published JSON Schema and apply independent
- * trust, signature, permission, compatibility and activation policies.</p>
+ * <p>Every input is validated against the bundled versioned JSON Schema before
+ * model construction. Hosts must still apply independent trust, signature,
+ * permission, compatibility and activation policies.</p>
  */
 public final class PluginManifestParser {
     private static final String V2 = "2.0";
