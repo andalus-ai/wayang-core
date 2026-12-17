@@ -23,24 +23,31 @@ import tech.kayys.wayang.core.model.SemanticVersion;
 /**
  * Parses supported plugin manifest versions into immutable Core declarations.
  *
- * <p>This parser performs structural and value validation. Hosts must still
- * validate documents against the published JSON Schema and apply independent
- * trust, signature, permission, compatibility and activation policies.</p>
+ * <p>Every input is validated against the bundled versioned JSON Schema before
+ * model construction. Hosts must still apply independent trust, signature,
+ * permission, compatibility and activation policies.</p>
  */
 public final class PluginManifestParser {
     private static final String V2 = "2.0";
     private final ObjectMapper mapper;
+    private final PluginManifestValidator validator;
 
     public PluginManifestParser() {
-        this(new ObjectMapper());
+        this(new ObjectMapper(), PluginManifestValidator.fromClasspath());
     }
 
     public PluginManifestParser(ObjectMapper mapper) {
+        this(mapper, PluginManifestValidator.fromClasspath());
+    }
+
+    public PluginManifestParser(ObjectMapper mapper, PluginManifestValidator validator) {
         this.mapper = java.util.Objects.requireNonNull(mapper, "mapper").copy();
+        this.validator = java.util.Objects.requireNonNull(validator, "validator");
     }
 
     public PluginManifestDocument parse(String json) {
         if (json == null || json.isBlank()) throw new PluginManifestParseException("Manifest JSON must not be blank");
+        validator.validateOrThrow(json);
         try {
             JsonNode root = mapper.readTree(json);
             requireObject(root, "manifest");
@@ -96,7 +103,6 @@ public final class PluginManifestParser {
                 case "runtime" -> PluginContributionSurface.RUNTIME;
                 default -> throw new PluginManifestParseException("Unsupported contribution surface: " + surfaceValue);
             };
-            validateKnownKindSurface(kindValue, surface);
             Map<String, String> contributionMetadata = parseStringMap(contribution.path("metadata"), "contribution.metadata");
             JsonNode target = contribution.get("target");
             parsed.add(new PluginContribution(
@@ -116,20 +122,6 @@ public final class PluginManifestParser {
                 optionalText(spec, "runtimeCompatibility"), List.of(),
                 parseDependencies(spec.path("dependencies")), parsePermissions(spec.path("permissions")),
                 new PluginContributionInventory(parsed), Map.of());
-    }
-
-    private static void validateKnownKindSurface(String kind, PluginContributionSurface surface) {
-        PluginContributionSurface expected = switch (kind) {
-            case "runtime.component", "runtime.executor", "runtime.connector", "runtime.connector-collection",
-                    "runtime.validator", "runtime.migration", "runtime.deployment-artifact" -> PluginContributionSurface.RUNTIME;
-            case "authoring.capability-pack", "authoring.node-descriptor", "studio.editor",
-                    "studio.inspector", "studio.navigation", "studio.template" -> PluginContributionSurface.STUDIO;
-            default -> null;
-        };
-        if (expected != null && expected != surface) {
-            throw new PluginManifestParseException("Contribution kind '" + kind + "' must use surface '" +
-                    (expected == PluginContributionSurface.STUDIO ? "studio" : "runtime") + "'");
-        }
     }
 
     private static List<PluginDependency> parseDependencies(JsonNode node) {
@@ -198,6 +190,8 @@ public final class PluginManifestParser {
 
     private static String optionalText(JsonNode parent, String field) {
         JsonNode value = parent.get(field);
-        return value == null || value.isNull() ? null : requireText(value, field);
+        if (value == null || value.isNull()) return null;
+        if (!value.isTextual()) throw new PluginManifestParseException(field + " must be a string when present");
+        return value.asText();
     }
 }

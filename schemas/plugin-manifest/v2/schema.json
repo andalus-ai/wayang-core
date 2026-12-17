@@ -69,6 +69,21 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "version", "kind", "surface"],
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "runtime.component" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "runtime.executor" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "runtime.connector" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "runtime.connector-collection" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "runtime.validator" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "runtime.migration" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "runtime.deployment-artifact" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "runtime" } } } },
+        { "if": { "properties": { "kind": { "const": "authoring.capability-pack" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "studio" } } } },
+        { "if": { "properties": { "kind": { "const": "authoring.node-descriptor" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "studio" } } } },
+        { "if": { "properties": { "kind": { "const": "studio.editor" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "studio" } } } },
+        { "if": { "properties": { "kind": { "const": "studio.inspector" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "studio" } } } },
+        { "if": { "properties": { "kind": { "const": "studio.navigation" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "studio" } } } },
+        { "if": { "properties": { "kind": { "const": "studio.template" } }, "required": ["kind"] }, "then": { "properties": { "surface": { "const": "studio" } } } }
+      ],
       "properties": {
         "id": { "$ref": "#/$defs/namespacedId" },
         "version": { "$ref": "#/$defs/semver" },

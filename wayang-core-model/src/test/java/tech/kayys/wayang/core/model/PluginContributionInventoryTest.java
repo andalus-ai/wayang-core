@@ -53,6 +53,15 @@ class PluginContributionInventoryTest {
     }
 
     @Test
+    void rejectsKnownKindsOnTheWrongSurfaceAndMalformedMetadataKeys() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new PluginContributionKind("studio.editor", PluginContributionSurface.RUNTIME));
+        assertThrows(IllegalArgumentException.class, () -> new PluginContribution(
+                NamespacedId.of("acme:editor"), SemanticVersion.parse("1.0.0"),
+                PluginContributionKind.STUDIO_EDITOR, null, Map.of("not-namespaced", "value")));
+    }
+
+    @Test
     void snapshotsContributionsAndMetadataDefensively() {
         var metadata = new java.util.LinkedHashMap<String, String>();
         metadata.put("acme:slot", "toolbar");

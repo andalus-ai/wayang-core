@@ -74,13 +74,13 @@ class PluginManifestParserTest {
                    {"id":"acme:editor","version":"1.0.0","kind":"studio.editor","surface":"runtime"}
                  ]}}
                 """;
-        assertThrows(PluginManifestParseException.class, () -> parser.parse(json));
+        assertThrows(PluginManifestValidationException.class, () -> parser.parse(json));
     }
 
     @Test
     void rejectsUnsupportedVersionsMalformedJsonAndDuplicateContributionIds() {
-        assertThrows(PluginManifestParseException.class, () -> parser.parse("{"));
-        assertThrows(PluginManifestParseException.class, () -> parser.parse("""
+        assertThrows(PluginManifestValidationException.class, () -> parser.parse("{"));
+        assertThrows(PluginManifestValidationException.class, () -> parser.parse("""
                 {"apiVersion":"3.0","kind":"Plugin","metadata":{},"spec":{}}
                 """));
         String duplicate = """
@@ -93,4 +93,54 @@ class PluginManifestParserTest {
                 """;
         assertThrows(PluginManifestParseException.class, () -> parser.parse(duplicate));
     }
+    @Test
+    void preservesUnknownContributionKindsAsOpenVocabulary() {
+        String json = """
+                {"apiVersion":"2.0","kind":"Plugin",
+                 "metadata":{"id":"acme:custom","version":"1.0.0","publisher":"Acme"},
+                 "spec":{"pluginApiCompatibility":">=2.0","contributions":[
+                   {"id":"acme:custom-panel","version":"1.0.0","kind":"acme.studio.custom-panel","surface":"studio"}
+                 ]}}
+                """;
+        var manifest = parser.parse(json);
+        assertEquals("acme.studio.custom-panel",
+                manifest.contributionInventory().contributions().get(0).kind().value());
+    }
+
+    @Test
+    void exposesDeterministicSchemaViolations() {
+        String invalid = """
+                {"apiVersion":"2.0","kind":"Plugin","metadata":{"id":"bad id","version":"1.0","publisher":""},"spec":{}}
+                """;
+        var violations = new PluginManifestValidatorTestAccess().validate(invalid);
+        assertFalse(violations.isEmpty());
+        assertEquals(violations.stream().sorted().toList(), violations);
+    }
+
+    @Test
+    void parsesPublishedGoldenFixturesForBothSupportedVersions() throws Exception {
+        var v1Minimal = parseFixture("/fixtures/plugin-manifest/v1/valid-minimal.json");
+        var v1Dependencies = parseFixture("/fixtures/plugin-manifest/v1/valid-with-dependency.json");
+        var v2FullStack = parseFixture("/fixtures/plugin-manifest/v2/valid-full-stack.json");
+
+        assertTrue(v1Minimal.isLegacyV1());
+        assertEquals(2, v1Minimal.legacyComponents().size());
+        assertTrue(v1Dependencies.dependencies().get(0).optional());
+        assertEquals("FULL_STACK", v2FullStack.contributionInventory().packageProfile().name());
+        assertEquals(3, v2FullStack.contributionInventory().contributions().size());
+    }
+
+    private PluginManifestDocument parseFixture(String resource) throws Exception {
+        try (var stream = PluginManifestParserTest.class.getResourceAsStream(resource)) {
+            if (stream == null) throw new IllegalStateException("Missing test fixture " + resource);
+            return parser.parse(new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    private static final class PluginManifestValidatorTestAccess {
+        private java.util.List<String> validate(String json) {
+            return PluginManifestValidator.fromClasspath().validate(json);
+        }
+    }
+
 }
