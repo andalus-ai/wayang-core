@@ -79,8 +79,8 @@ class PluginManifestParserTest {
 
     @Test
     void rejectsUnsupportedVersionsMalformedJsonAndDuplicateContributionIds() {
-        assertThrows(PluginManifestParseException.class, () -> parser.parse("{"));
-        assertThrows(PluginManifestParseException.class, () -> parser.parse("""
+        assertThrows(PluginManifestValidationException.class, () -> parser.parse("{"));
+        assertThrows(PluginManifestValidationException.class, () -> parser.parse("""
                 {"apiVersion":"3.0","kind":"Plugin","metadata":{},"spec":{}}
                 """));
         String duplicate = """
