@@ -42,6 +42,7 @@
 - [x] Add a separate manifest parsing module for v1/v2; preserve v1 component references without fabricating v2 contribution semantics and adapt v2 declarations into the immutable Core inventory (experimental).
 - [x] Validate v1/v2 manifests against bundled Draft 2020-12 schemas before parsing; keep bundled schema snapshots synchronized with canonical repository schemas in CI.
 - [ ] Provide a sample plugin and conformance tests.
+- [x] Define the proposed plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)); implementation remains pending.
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
