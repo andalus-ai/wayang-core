@@ -1,0 +1,138 @@
+# Wayang Plugin Package Contract
+
+> **Status: proposed contract.** The manifest parser and schema validation are implemented; package-envelope validation is not yet implemented. This document does not claim installation, signing, provenance verification, dependency resolution, or activation.
+
+## 1. Purpose and separation
+
+A plugin manifest describes a plugin. A plugin package is an immutable distributable container that carries that manifest and its payload files.
+
+Keep these concepts separate:
+
+| Concern | Contract |
+|---|---|
+| Plugin identity, compatibility, dependencies, permissions, contributions | Plugin manifest v1/v2 |
+| Archive identity, manifest location, complete file inventory and byte digests | Plugin package index |
+| Publisher authenticity and build provenance | Signature/provenance envelope, separate stage |
+| Dependency closure and artifact selection | Wayang publisher/release pipeline |
+| Permission approval, installation and activation | Wayang host / Console governance |
+
+The package index MUST NOT duplicate the manifest's contribution inventory. The manifest remains authoritative for plugin semantics.
+
+## 2. Proposed ZIP layout
+
+The first transport profile is a ZIP archive with this layout:
+
+```text
+<archive>
+├── wayang-plugin-package.json
+├── plugin-manifest.json
+└── payload/
+    ├── studio/
+    ├── runtime/
+    └── resources/
+```
+
+The file names above are the proposed v1 defaults. The package index identifies the exact manifest path. The package format does not mandate a particular filename extension for the outer archive.
+
+The package index itself is excluded from its own inventory. Every other regular file, including the plugin manifest, MUST appear exactly once in the inventory. Directory entries are implicit; producers SHOULD omit explicit directory entries.
+
+## 3. Package index responsibilities
+
+The package index is independently versioned and contains:
+
+- package format API version;
+- package identity and immutable package SemVer;
+- relative path to the plugin manifest;
+- complete regular-file inventory;
+- each inventory entry's uncompressed byte length and SHA-256 digest.
+
+The index identity and version MUST exactly match `metadata.id` and `metadata.version` in the referenced plugin manifest. The package index version is not the plugin version or plugin manifest `apiVersion`.
+
+The index does not contain a digest of itself. A registry record or signed outer envelope binds the complete archive bytes to its immutable artifact digest and signature.
+
+## 4. Path and entry rules
+
+All archive entry names are portable relative paths using `/` as the only separator. Reject:
+
+- absolute paths, UNC paths, drive-qualified paths and URI-like paths;
+- backslashes, NUL bytes, control characters and empty segments;
+- `.` or `..` segments;
+- non-canonical Unicode normalization;
+- duplicate names, including collisions after canonical normalization;
+- file/directory prefix conflicts;
+- symbolic links, hard links and non-regular entry types.
+
+Do not silently rewrite an unsafe path into a safe one. Reject it so that producer and consumer cannot interpret the same archive differently.
+
+The validator MUST NOT extract archive entries to a destination directory. It streams each entry for size, CRC and digest verification. If a later host needs extraction, it must implement a separate safe materialization boundary with its own containment and filesystem race protections.
+
+## 5. Resource limits
+
+Limits are explicit configuration, not unbounded defaults. At minimum, a validator profile bounds:
+
+- compressed archive bytes;
+- total entry count;
+- per-entry uncompressed bytes;
+- aggregate uncompressed bytes;
+- per-entry and aggregate compression ratio;
+- manifest and package-index bytes.
+
+The validator counts actual bytes emitted by decompression. Central-directory sizes are hints and consistency checks, not the sole enforcement mechanism. Exceeding any configured limit is a conformance error.
+
+## 6. Conformance algorithm
+
+1. Bound and inspect the archive without extracting it.
+2. Require one package index and parse it with its exact supported schema.
+3. Validate every archive entry name and reject unsupported entry types.
+4. Require exactly one manifest at the index-declared path.
+5. Require the inventory to equal the archive's regular-file set, excluding the package index itself.
+6. Stream each inventoried entry; enforce limits and compare actual byte count and SHA-256 with the index.
+7. Validate ZIP integrity/CRC and reject malformed, encrypted or unsupported entries.
+8. Parse the plugin manifest using the existing schema-backed parser.
+9. Compare index package identity/version to manifest identity/version.
+10. Return deterministic structured diagnostics; do not execute or activate anything.
+
+The implementation must defend against traversal and decompression resource exhaustion. See [OWASP Path Traversal Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Path_Traversal_Prevention_Cheat_Sheet.html) and [OWASP malicious-file upload guidance](https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/10-Business_Logic/09-Upload_of_Malicious_Files).
+
+## 7. Diagnostics
+
+A diagnostic has:
+
+- stable machine-readable code;
+- severity (`ERROR` or `WARNING`);
+- human-readable message;
+- optional archive entry path;
+- optional JSON Pointer into the package index or plugin manifest.
+
+Consumers MUST branch on diagnostic codes, not message text. Error ordering is deterministic. Messages MUST NOT include file contents or secrets.
+
+## 8. Security boundary
+
+A conforming package has internally consistent metadata and payload bytes. This does not establish publisher authenticity or safety.
+
+Package conformance does NOT:
+
+- verify signatures, certificates, publisher identity or provenance;
+- resolve dependencies or fetch artifacts;
+- approve permissions or authorize a tenant;
+- scan or certify executable code;
+- load classes, run scripts, install, or activate contributions.
+
+These are separate stages owned by the appropriate publisher, registry, policy and host services.
+
+## 9. Compatibility
+
+- Plugin manifest v1 and v2 remain unchanged and independently supported.
+- A v1 manifest in a package remains legacy; the validator MUST NOT synthesize typed contributions.
+- Package index versioning is independent of plugin manifest API version and plugin SemVer.
+- Core remains Java 17-compatible and framework-neutral.
+- Package transport implementation must be isolated from the Core model and manifest parser.
+
+## 10. Implementation gates
+
+1. Add the package-index JSON Schema and positive/negative fixtures.
+2. Implement bounded, streaming ZIP inspection and structured diagnostics.
+3. Verify manifest identity/version and exact inventory matching.
+4. Add adversarial tests: traversal, duplicate/canonical collisions, symlink metadata, truncated ZIP, CRC mismatch, encrypted entries, unsupported compression, declared-size mismatch, zip bombs and limit boundaries.
+5. Publish a reusable conformance testkit and sample package.
+6. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping and compatibility tests.
