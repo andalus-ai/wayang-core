@@ -8,6 +8,7 @@ import java.util.stream.Collectors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.Error;
+import com.networknt.schema.InputFormat;
 import com.networknt.schema.Schema;
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
@@ -57,7 +58,7 @@ public final class PluginManifestValidator {
             default -> null;
         };
         if (schema == null) return List.of("Unsupported plugin manifest apiVersion: " + apiVersion.asText());
-        List<Error> errors = schema.validate(instance);
+        List<Error> errors = schema.validate(json, InputFormat.JSON);
         return errors.stream().map(Error::getMessage).sorted().collect(Collectors.toUnmodifiableList());
     }
 
