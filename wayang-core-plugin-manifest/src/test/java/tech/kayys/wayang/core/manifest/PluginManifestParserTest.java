@@ -94,6 +94,20 @@ class PluginManifestParserTest {
         assertThrows(PluginManifestParseException.class, () -> parser.parse(duplicate));
     }
     @Test
+    void preservesUnknownContributionKindsAsOpenVocabulary() {
+        String json = """
+                {"apiVersion":"2.0","kind":"Plugin",
+                 "metadata":{"id":"acme:custom","version":"1.0.0","publisher":"Acme"},
+                 "spec":{"pluginApiCompatibility":">=2.0","contributions":[
+                   {"id":"acme:custom-panel","version":"1.0.0","kind":"acme.studio.custom-panel","surface":"studio"}
+                 ]}}
+                """;
+        var manifest = parser.parse(json);
+        assertEquals("acme.studio.custom-panel",
+                manifest.contributionInventory().contributions().get(0).kind().value());
+    }
+
+    @Test
     void exposesDeterministicSchemaViolations() {
         String invalid = """
                 {"apiVersion":"2.0","kind":"Plugin","metadata":{"id":"bad id","version":"1.0","publisher":""},"spec":{}}
