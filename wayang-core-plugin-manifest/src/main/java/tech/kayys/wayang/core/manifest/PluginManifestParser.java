@@ -103,7 +103,6 @@ public final class PluginManifestParser {
                 case "runtime" -> PluginContributionSurface.RUNTIME;
                 default -> throw new PluginManifestParseException("Unsupported contribution surface: " + surfaceValue);
             };
-            validateKnownKindSurface(kindValue, surface);
             Map<String, String> contributionMetadata = parseStringMap(contribution.path("metadata"), "contribution.metadata");
             JsonNode target = contribution.get("target");
             parsed.add(new PluginContribution(
@@ -123,20 +122,6 @@ public final class PluginManifestParser {
                 optionalText(spec, "runtimeCompatibility"), List.of(),
                 parseDependencies(spec.path("dependencies")), parsePermissions(spec.path("permissions")),
                 new PluginContributionInventory(parsed), Map.of());
-    }
-
-    private static void validateKnownKindSurface(String kind, PluginContributionSurface surface) {
-        PluginContributionSurface expected = switch (kind) {
-            case "runtime.component", "runtime.executor", "runtime.connector", "runtime.connector-collection",
-                    "runtime.validator", "runtime.migration", "runtime.deployment-artifact" -> PluginContributionSurface.RUNTIME;
-            case "authoring.capability-pack", "authoring.node-descriptor", "studio.editor",
-                    "studio.inspector", "studio.navigation", "studio.template" -> PluginContributionSurface.STUDIO;
-            default -> null;
-        };
-        if (expected != null && expected != surface) {
-            throw new PluginManifestParseException("Contribution kind '" + kind + "' must use surface '" +
-                    (expected == PluginContributionSurface.STUDIO ? "studio" : "runtime") + "'");
-        }
     }
 
     private static List<PluginDependency> parseDependencies(JsonNode node) {
