@@ -1,6 +1,6 @@
 # Wayang Plugin Package Contract
 
-> **Status: proposed contract.** The manifest parser and schema validation are implemented; package-envelope validation is not yet implemented. This document does not claim installation, signing, provenance verification, dependency resolution, or activation.
+> **Status: experimental contract and validator.** The v1 package-index schema and bounded ZIP validator are implemented in `wayang-core-plugin-package`. The validator checks archive structure, declared inventory, streamed sizes, SHA-256, CRC, compression limits and embedded manifest identity. Signing, provenance verification, dependency resolution, installation and activation remain separate and are not implemented here.
 
 ## 1. Purpose and separation
 
@@ -128,7 +128,7 @@ These are separate stages owned by the appropriate publisher, registry, policy a
 - Core remains Java 17-compatible and framework-neutral.
 - Package transport implementation must be isolated from the Core model and manifest parser.
 
-## 10. Implementation gates
+## 10. Implemented validation API (experimental)\n\nThe `wayang-core-plugin-package` module exposes `PluginPackageValidator`, `PackageValidationLimits`, `PackageValidationResult`, `PackageValidationDiagnostic` and the immutable `PluginPackageIndex`. The default profile bounds compressed archive size, entry count, per-entry and aggregate decompressed bytes, compression ratio, index size and manifest size. The validator accepts a local ZIP `Path`, never extracts entries, and delegates embedded v1/v2 manifest parsing to the existing schema-backed parser.\n\nThe validator rejects non-regular files, explicit directory entries, unsafe/non-NFC paths, duplicate entry names, Unix non-regular entry types, encrypted entries, unsupported compression methods, undeclared/missing files, digest/size/CRC mismatches and package/manifest identity mismatches. Diagnostics have stable codes and deterministic ordering. The implementation is experimental and should receive adversarial review before production installation pipelines rely on it.\n\nNot yet guaranteed: publisher authenticity, signature/provenance, vulnerability scanning, dependency closure, filesystem extraction safety, or activation.\n\n## 11. Remaining implementation gates
 
 1. Add the package-index JSON Schema and positive/negative fixtures.
 2. Implement bounded, streaming ZIP inspection and structured diagnostics.
