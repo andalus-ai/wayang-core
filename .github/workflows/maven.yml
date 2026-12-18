@@ -128,3 +128,19 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Validate positive plugin package index fixtures
+        run: check-jsonschema --schemafile schemas/plugin-package/v1/schema.json schemas/plugin-package/v1/examples/valid-minimal.json
+      - name: Ensure every negative plugin package index fixture is rejected
+        shell: bash
+        run: |
+          set -euo pipefail
+          for fixture in schemas/plugin-package/v1/examples/invalid/*.json; do
+            echo "Expecting package index schema rejection: $fixture"
+            if check-jsonschema --schemafile schemas/plugin-package/v1/schema.json "$fixture"; then
+              echo "Invalid plugin package index unexpectedly passed schema validation: $fixture"
+              exit 1
+            fi
+          done
+      - name: Ensure bundled package index schema matches canonical schema
+        run: cmp schemas/plugin-package/v1/schema.json wayang-core-plugin-package/src/main/resources/schemas/plugin-package/v1/schema.json
