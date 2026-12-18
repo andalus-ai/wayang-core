@@ -63,8 +63,16 @@ class PluginPackageAdversarialConformanceTest {
         entries.put("plugin-manifest.json", MANIFEST);
         entries.put("payload", bytes("file"));
         entries.put("payload/readme.txt", bytes("child"));
-        entries.put(PluginPackageValidator.INDEX_PATH,
-                index(entries, "payload/readme.txt", false));
+        String prefixCollisionIndex = ("""
+                {"apiVersion":"1.0","kind":"PluginPackage",
+                 "metadata":{"id":"acme.csv-tools","version":"1.2.3","manifestPath":"plugin-manifest.json"},
+                 "files":[
+                   {"path":"plugin-manifest.json","size":%d,"sha256":"%s"},
+                   {"path":"payload","size":4,"sha256":"%s"},
+                   {"path":"payload/readme.txt","size":5,"sha256":"%s"}]}
+                """).formatted(MANIFEST.length, sha256(MANIFEST), sha256(bytes("file")),
+                sha256(bytes("child"))).getBytes(StandardCharsets.UTF_8);
+        entries.put(PluginPackageValidator.INDEX_PATH, prefixCollisionIndex);
         Path archive = writeZip(entries);
         var result = new PluginPackageValidator().validate(archive);
         assertFalse(result.isValid());
