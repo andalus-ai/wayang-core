@@ -262,36 +262,45 @@ Therefore distinguish three separate operations:
 Console may distribute a signed package and request a deployment, but that does not make it the plugin classloader or execution host. The earlier statement that Console inventory is not an artifact installer remains correct but incomplete if generalized to all Console capabilities; Console does provide artifact storage/distribution and deployment metadata services.
 
 
-## Follow-up audit — Wayang runtime lifecycle observability
+## Follow-up audit — reconcile the implemented REST management path with the protobuf schema
 
-Reviewed Wayang `main` on 2026-12-16. This is an implementation inventory, not a proposal to move the in-process listener API into Core.
+Reviewed the current Wayang, Wayang Console and Wayang Core default branches on 2026-12-17. This closes the earlier uncertainty about whether the existing protobuf service is the live runtime-management transport.
 
-### Existing Wayang source contracts
+### Confirmed implementation
 
-| Type / mechanism | Exact source path | Observed contract | Ownership / extraction decision |
-|---|---|---|---|
-| `RuntimeLifecycleEvent` | `wayang-runtime/src/main/java/tech/kayys/wayang/runtime/RuntimeLifecycleEvent.java` | Immutable event with type, component ID, timestamp, optional bounded state and code. Component ID is limited to 256 characters; state/code to 64. Event types cover ready, unhealthy, invocation rejected, draining, closed and start failed. | Wayang runtime-local lifecycle signal. Do not move the Java event directly into Core; it contains a Wayang-specific component lifecycle vocabulary and is not yet a wire contract. |
-| `RuntimeEventListener` | `wayang-runtime/src/main/java/tech/kayys/wayang/runtime/RuntimeEventListener.java` | Optional synchronous observer with a no-op default. Callbacks must return quickly and failures must not affect execution. | Wayang runtime SPI. Not a management transport contract. |
-| `CompositeRuntimeEventListener` | `wayang-runtime/src/main/java/tech/kayys/wayang/runtime/CompositeRuntimeEventListener.java` | Ordered synchronous fan-out; isolates each observer's `RuntimeException`; empty composition is no-op. | Wayang runtime utility. |
-| `RuntimeLifecycleMetrics` / snapshot | `wayang-observability/src/main/java/tech/kayys/wayang/observability/` | Process-local cumulative counters by event type only, plus total and latest event timestamp. Snapshot is immutable but weakly consistent during concurrent updates. | Optional Wayang diagnostic collector. Snapshot is a local read model, not a durable or portable management DTO. |
-| `OpenTelemetryRuntimeEventListener` | `wayang-observability-otel/src/main/java/tech/kayys/wayang/observability/otel/OpenTelemetryRuntimeEventListener.java` | Adds one counter, `wayang.runtime.lifecycle.events`, with only the `event.type` attribute. Host supplies the Meter and owns SDK/provider/exporter lifecycle. | Optional Wayang adapter. OpenTelemetry API integration is not a shared Core contract. |
+| Surface | Source | Status |
+|---|---|---|
+| Console REST enrollment and heartbeat | `backend/src/main/java/ai/wayang/console/api/RuntimeRegistryResource.java` | Implemented JSON endpoints under `/api/v1/runtime` |
+| Console REST inventory | `RuntimeRegistryResource.reportInventory` + `RuntimeInventoryService` | Implemented full inventory replacement; per-collection limit 1000; validates duplicates and workflow SHA-256 digest |
+| Console REST command polling and acknowledgement | `backend/src/main/java/ai/wayang/console/api/RuntimeCommandResource.java` + `RuntimeCommandService` | Implemented bearer-authenticated polling and acknowledgement |
+| Wayang runtime client | `wayang-management-client/src/main/java/tech/kayys/wayang/management/client/ManagementClient.java` | Implemented synchronous REST/JSON adapter for the five operations |
+| Console protobuf schema | `contracts/proto/wayang/management/v1/management.proto` | Compiled for generated message compatibility tests; no native RuntimeManagement gRPC adapter established by the inspected implementation |
+| Protobuf compatibility tests | `backend/src/test/java/ai/wayang/console/contracts/ManagementContractCompatibilityTest.java` | Ten request/response binary goldens, service/method and field checks, unknown-field forwarding |
 
-### Data and trust boundary
+### Material REST/protobuf mismatches
 
-- Lifecycle events are bounded and intentionally exclude process command/path/environment, stderr, exception text, credentials, workflow payloads and arbitrary attributes.
-- The in-memory metrics snapshot aggregates by event type only. It does not expose component IDs, worker IDs, tenant IDs, workflow IDs or event codes as metric dimensions.
-- Listener delivery is synchronous and best-effort. The composite isolates observer runtime exceptions, but it does not provide durable buffering, replay, acknowledgement, or exactly-once delivery.
-- The OpenTelemetry bridge emits a metric counter; it does not define log, trace, event transport, correlation propagation, or remote management ingestion.
-- The snapshot must not be serialized and sent through the current management client by assumption. It is a local diagnostic view with weakly consistent cumulative counters, not a versioned management wire message.
+The two surfaces are not interchangeable merely because they describe similarly named operations:
 
-### Management-plane relationship
+- REST enrollment consumes a one-time enrollment token and returns a registration bearer secret and expiry. Protobuf Register currently has neither an enrollment proof field nor a registration bearer-secret response.
+- REST binds organization/environment through the consumed enrollment grant and subsequent bearer credential. Protobuf carries public instance/registration identifiers in messages; it does not define an equivalent secret authentication mechanism.
+- REST enrollment currently omits caller-supplied environment identity; protobuf RuntimeIdentity includes environment_id.
+- REST command payload is represented as a JSON string in its command DTO; protobuf ManagementCommand.typed_payload is bytes. No canonical media type, schema/version or size mapping has been established.
+- REST acknowledgements include verified artifact digest and richer result fields; protobuf acknowledgement currently has status/message and a boolean accepted response.
+- REST inventory is explicitly full replacement and returns revision/counts/report time; protobuf currently returns only accepted_revision.
+- REST poll defaults/clamps its limit and exposes delivery attempt count; protobuf uses max_commands and the command message has no attempt count.
 
-The current runtime management protocol inventory above covers registration, heartbeat, inventory, command polling and acknowledgements. The Wayang `wayang-management-client` README likewise describes those five REST/JSON operations and explicitly leaves scheduling/retry policy to the host. The reviewed lifecycle observability implementation does not add a management telemetry endpoint or a remote event-delivery contract.
+The Wayang management client targets the live REST/JSON API, not the protobuf service. The Console compiles protobuf into generated Java classes for schema compatibility tests; this alone is not a gRPC server or runtime interoperability proof.
 
-**Decision:** keep the current event/listener/metrics/OTel types in Wayang. Do not add a parallel metrics DTO to `wayang-management-client`, and do not promote `RuntimeLifecycleMetricsSnapshot` into Core. A future Console telemetry path must be designed as a separate, versioned, bounded management protocol slice in Core after the existing protobuf and REST surfaces are reconciled. That contract should explicitly decide event versus aggregate metric transport, time windows, sequence/cursor semantics, buffering, delivery/acknowledgement, expiry, payload limits, privacy and compatibility. Console persistence/aggregation remains Console-owned; runtime collection and buffering remain Wayang-owned.
+### Accepted sequencing decision
 
-### Remaining source audit
+Keep REST/JSON as the canonical implemented management transport for the current migration. Keep the protobuf schema as a separately versioned, schema-only compatibility artifact until a deliberate transport and semantic reconciliation is approved. Do not extract/publish a Core management-contract artifact yet, do not remove the Console-owned schema, and do not describe the protobuf service as the live Console management API.
 
-- [ ] Reconcile the existing management protobuf RPC surface with the REST/JSON Console implementation and Wayang management client before extending either.
-- [ ] Define the first concrete fleet-observability use case and required data freshness/retention before selecting event streaming versus periodic aggregate reporting.
-- [ ] Add Core-owned golden fixtures and compatibility tests only after a versioned wire contract is agreed.
+Before Core extraction, require:
+1. An approved field-level mapping for all five operations, including enrollment proof, credential delivery/rotation, server-side tenant/environment binding, payload encoding/limits, inventory replace semantics, poll delivery metadata, acknowledgement evidence and retry/error semantics.
+2. A clear decision whether REST remains the sole production transport or whether a complete five-operation gRPC adapter is also supported.
+3. A shared conformance harness exercising the real Wayang client against the real Console adapter, including expired/revoked credentials, command delivery/acknowledgement, unknown additive fields and supported-version rollback.
+4. Only after those gates, move the canonical schema/artifact into Core and migrate both consumers.
+
+### Observability implication
+
+The current REST management API has no lifecycle telemetry/event ingestion operation. Heartbeat health is a coarse runtime health field; inventory is a replacement snapshot; deployment observed-state reporting is a separate reconciliation endpoint. None is a substitute for a versioned lifecycle-event or aggregate-metrics contract. Any such telemetry extension must be designed independently with bounded payloads, retention, freshness, sequence/replay and acknowledgement semantics.
