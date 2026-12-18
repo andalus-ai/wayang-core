@@ -37,7 +37,14 @@
 - [ ] Extract a minimal plugin author API.
 - [ ] Separate author API from host-specific discovery SPI.
 - [ ] Define contribution inventory and lifecycle capability declarations.
-- [ ] Provide a sample plugin and conformance tests.
+- [x] Define an experimental typed contribution inventory and plugin manifest v2 schema ([ADR-0006](adr/ADR-0006-typed-plugin-contribution-inventory.md)); package profile is derived from Studio/runtime contribution surfaces.
+- [ ] Define lifecycle capability declarations and kind-specific contracts; the current inventory is descriptive metadata only.
+- [x] Add a separate manifest parsing module for v1/v2; preserve v1 component references without fabricating v2 contribution semantics and adapt v2 declarations into the immutable Core inventory (experimental).
+- [x] Validate v1/v2 manifests against bundled Draft 2020-12 schemas before parsing; keep bundled schema snapshots synchronized with canonical repository schemas in CI.
+- [x] Add adversarial package conformance tests for duplicate JSON keys, non-NFC paths, file/directory prefix collisions, undeclared entries, decompressed-size limits, compression-ratio limits and deterministic diagnostics.
+- [ ] Publish a reusable publisher-facing conformance testkit and complete sample package.
+- [x] Define the plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)).
+- [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks and embedded manifest validation with baseline package tests (experimental; signing, provenance, installation and activation remain out of scope).
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
@@ -66,7 +73,8 @@
 ## C7 — SDK and ecosystem
 - [ ] Java plugin SDK and testkit.
 - [ ] Python/Go worker SDKs only when concrete remote worker use cases exist.
-- [ ] Plugin package validator and signing/provenance tooling.
+- [x] Experimental plugin package validator and package-index schema (structural/integrity validation only).
+- [ ] Signing/provenance tooling and host installation/activation integration.
 - [ ] Compatibility tooling for third-party plugin authors.
 
 ## C7.1 — Java-first capability SDK architecture

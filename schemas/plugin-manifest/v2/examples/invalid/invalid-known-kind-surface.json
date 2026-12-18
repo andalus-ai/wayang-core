@@ -1,0 +1,11 @@
+{
+  "apiVersion": "2.0",
+  "kind": "Plugin",
+  "metadata": { "id": "acme:bad-surface", "version": "1.0.0", "publisher": "Acme" },
+  "spec": {
+    "pluginApiCompatibility": ">=2.0 <3.0",
+    "contributions": [
+      { "id": "acme:bad-editor", "version": "1.0.0", "kind": "studio.editor", "surface": "runtime" }
+    ]
+  }
+}
