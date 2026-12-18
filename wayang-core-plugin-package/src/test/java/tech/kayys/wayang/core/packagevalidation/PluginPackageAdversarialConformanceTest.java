@@ -63,7 +63,7 @@ class PluginPackageAdversarialConformanceTest {
         entries.put("plugin-manifest.json", MANIFEST);
         entries.put("payload", bytes("file"));
         entries.put("payload/readme.txt", bytes("child"));
-        String prefixCollisionIndex = ("""
+        byte[] prefixCollisionIndex = ("""
                 {"apiVersion":"1.0","kind":"PluginPackage",
                  "metadata":{"id":"acme.csv-tools","version":"1.2.3","manifestPath":"plugin-manifest.json"},
                  "files":[
