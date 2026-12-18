@@ -128,11 +128,16 @@ These are separate stages owned by the appropriate publisher, registry, policy a
 - Core remains Java 17-compatible and framework-neutral.
 - Package transport implementation must be isolated from the Core model and manifest parser.
 
-## 10. Implemented validation API (experimental)\n\nThe `wayang-core-plugin-package` module exposes `PluginPackageValidator`, `PackageValidationLimits`, `PackageValidationResult`, `PackageValidationDiagnostic` and the immutable `PluginPackageIndex`. The default profile bounds compressed archive size, entry count, per-entry and aggregate decompressed bytes, compression ratio, index size and manifest size. The validator accepts a local ZIP `Path`, never extracts entries, and delegates embedded v1/v2 manifest parsing to the existing schema-backed parser.\n\nThe validator rejects non-regular files, explicit directory entries, unsafe/non-NFC paths, duplicate entry names, Unix non-regular entry types, encrypted entries, unsupported compression methods, undeclared/missing files, digest/size/CRC mismatches and package/manifest identity mismatches. Diagnostics have stable codes and deterministic ordering. The implementation is experimental and should receive adversarial review before production installation pipelines rely on it.\n\nNot yet guaranteed: publisher authenticity, signature/provenance, vulnerability scanning, dependency closure, filesystem extraction safety, or activation.\n\n## 11. Remaining implementation gates
+## 10. Implemented validation API (experimental)
 
-1. Add the package-index JSON Schema and positive/negative fixtures.
-2. Implement bounded, streaming ZIP inspection and structured diagnostics.
-3. Verify manifest identity/version and exact inventory matching.
-4. Add adversarial tests: traversal, duplicate/canonical collisions, symlink metadata, truncated ZIP, CRC mismatch, encrypted entries, unsupported compression, declared-size mismatch, zip bombs and limit boundaries.
-5. Publish a reusable conformance testkit and sample package.
-6. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping and compatibility tests.
+The `wayang-core-plugin-package` module exposes `PluginPackageValidator`, `PackageValidationLimits`, `PackageValidationResult`, `PackageValidationDiagnostic` and the immutable `PluginPackageIndex`. The default profile bounds compressed archive size, entry count, per-entry and aggregate decompressed bytes, compression ratio, index size and manifest size. The validator accepts a local ZIP `Path`, never extracts entries, and delegates embedded v1/v2 manifest parsing to the existing schema-backed parser.
+
+The validator rejects non-regular files, explicit directory entries, unsafe/non-NFC paths, duplicate entry names, Unix non-regular entry types, encrypted entries, unsupported compression methods, undeclared/missing files, digest/size/CRC mismatches and package/manifest identity mismatches. Diagnostics have stable codes and deterministic ordering. The implementation is experimental and should receive adversarial review before production installation pipelines rely on it.
+
+Not yet guaranteed: publisher authenticity, signature/provenance, vulnerability scanning, dependency closure, filesystem extraction safety, or activation.
+
+## 11. Remaining implementation gates
+
+1. Expand adversarial tests to cover duplicate ZIP entries, Unicode normalization collisions, symlink metadata, truncated archives, encrypted entries, unsupported compression methods, declared-size mismatch, decompression limits and compression-ratio boundaries.
+2. Publish a reusable conformance testkit and a complete sample package.
+3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
