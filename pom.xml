@@ -11,12 +11,16 @@
   <modules>
     <module>wayang-core-model</module>
     <module>wayang-core-plugin-manifest</module>
+    <module>wayang-core-plugin-package</module>
     <module>wayang-worker-process</module>
   </modules>
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <junit.version>5.11.4</junit.version>
+    <jackson.version>2.22.1</jackson.version>
+    <networknt.version>2.0.8</networknt.version>
+    <commons-compress.version>1.27.1</commons-compress.version>
   </properties>
   <build>
     <pluginManagement><plugins>
