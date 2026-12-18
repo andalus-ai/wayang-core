@@ -12,7 +12,7 @@ public record PackageValidationLimits(
 
     public PackageValidationLimits {
         if (maxArchiveBytes <= 0 || maxEntries <= 0 || maxEntryBytes <= 0
-                || maxTotalUncompressedBytes <= 0 || maxCompressionRatio < 1.0
+                || maxTotalUncompressedBytes <= 0 || !Double.isFinite(maxCompressionRatio) || maxCompressionRatio < 1.0
                 || maxIndexBytes <= 0 || maxManifestBytes <= 0) {
             throw new IllegalArgumentException("All package validation limits must be positive; compression ratio must be at least 1");
         }
