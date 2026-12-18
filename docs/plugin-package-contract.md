@@ -136,8 +136,12 @@ The validator rejects non-regular files, explicit directory entries, unsafe/non-
 
 Not yet guaranteed: publisher authenticity, signature/provenance, vulnerability scanning, dependency closure, filesystem extraction safety, or activation.
 
-## 11. Remaining implementation gates
+## 11. Adversarial conformance coverage
 
-1. Expand adversarial tests to cover duplicate ZIP entries, Unicode normalization collisions, symlink metadata, truncated archives, encrypted entries, unsupported compression methods, declared-size mismatch, decompression limits and compression-ratio boundaries.
-2. Publish a reusable conformance testkit and a complete sample package.
+The package module currently includes executable tests for duplicate JSON keys, non-NFC Unicode paths, file/directory prefix collisions, undeclared archive entries, per-entry and aggregate decompressed-byte limits, compression-ratio limits, and deterministic diagnostic ordering. These tests exercise the public validator boundary but do not imply complete hostile-ZIP coverage.
+
+Still required before production reliance:
+
+1. Add byte-crafted ZIP fixtures for duplicate central-directory names, Unix symlink/hard-link metadata, encrypted entries, unsupported methods, truncated local/central records, CRC corruption and inconsistent size metadata. The JDK `ZipOutputStream` cannot generate several of these malformed cases, so tests need controlled raw fixtures or a lower-level archive writer.
+2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.

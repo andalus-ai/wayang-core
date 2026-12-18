@@ -41,9 +41,10 @@
 - [ ] Define lifecycle capability declarations and kind-specific contracts; the current inventory is descriptive metadata only.
 - [x] Add a separate manifest parsing module for v1/v2; preserve v1 component references without fabricating v2 contribution semantics and adapt v2 declarations into the immutable Core inventory (experimental).
 - [x] Validate v1/v2 manifests against bundled Draft 2020-12 schemas before parsing; keep bundled schema snapshots synchronized with canonical repository schemas in CI.
-- [ ] Provide a sample plugin and conformance tests.
+- [x] Add adversarial package conformance tests for duplicate JSON keys, non-NFC paths, file/directory prefix collisions, undeclared entries, decompressed-size limits, compression-ratio limits and deterministic diagnostics.
+- [ ] Publish a reusable publisher-facing conformance testkit and complete sample package.
 - [x] Define the plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)).
-- [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks, embedded manifest validation and adversarial package tests (experimental; signing, provenance, installation and activation remain out of scope).
+- [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks and embedded manifest validation with baseline package tests (experimental; signing, provenance, installation and activation remain out of scope).
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
