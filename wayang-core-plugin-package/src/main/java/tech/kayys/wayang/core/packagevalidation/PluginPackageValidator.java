@@ -140,9 +140,9 @@ public final class PluginPackageValidator {
                 add(diagnostics, "PACKAGE_INDEX_INVALID_JSON", "Package index is not valid JSON", INDEX_PATH, null);
                 return new PackageValidationResult(null, diagnostics);
             }
-            List<Error> schemaErrors = indexSchema.validate(indexJson, InputFormat.JSON);
+            List<Error> schemaErrors = indexSchema.validate(mapper.writeValueAsString(indexJson), InputFormat.JSON);
             for (Error error : schemaErrors) {
-                add(diagnostics, "PACKAGE_INDEX_SCHEMA_VIOLATION", "Package index does not match the v1 schema: " + error.getMessage(), INDEX_PATH, error.getInstanceLocation().toString());
+                add(diagnostics, "PACKAGE_INDEX_SCHEMA_VIOLATION", "Package index does not match the v1 schema: " + error.getMessage(), INDEX_PATH, null);
             }
             if (!schemaErrors.isEmpty()) return new PackageValidationResult(null, diagnostics);
 
