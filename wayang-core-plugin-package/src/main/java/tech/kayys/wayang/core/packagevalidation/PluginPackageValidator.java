@@ -131,7 +131,7 @@ public final class PluginPackageValidator {
                 add(diagnostics, "PACKAGE_INDEX_MISSING", "Archive must contain " + INDEX_PATH, INDEX_PATH, null);
                 return new PackageValidationResult(null, diagnostics);
             }
-            byte[] indexBytes = readBounded(zip, indexEntry, limits.maxIndexBytes(), "INDEX_SIZE_LIMIT_EXCEEDED");
+            byte[] indexBytes = readBounded(zip, indexEntry, limits.maxIndexBytes(), "INDEX_SIZE_LIMIT_EXCEEDED", diagnostics);
             if (indexBytes == null) return new PackageValidationResult(null, diagnostics);
             JsonNode indexJson;
             try {
@@ -176,7 +176,8 @@ public final class PluginPackageValidator {
                     add(diagnostics, "ENTRY_SIZE_LIMIT_EXCEEDED", "Declared file size exceeds the configured per-entry limit", file.path(), null);
                     continue;
                 }
-                StreamedFile streamed = streamAndDigest(zip, entry, file.path().equals(index.manifestPath()), diagnostics);
+                long remainingTotal = limits.maxTotalUncompressedBytes() - totalBytes;
+                StreamedFile streamed = streamAndDigest(zip, entry, file.path().equals(index.manifestPath()), remainingTotal, diagnostics);
                 if (streamed == null) continue;
                 totalBytes += streamed.size();
                 if (totalBytes > limits.maxTotalUncompressedBytes()) {
@@ -291,23 +292,33 @@ public final class PluginPackageValidator {
         }
     }
 
-    private byte[] readBounded(ZipFile zip, ZipArchiveEntry entry, int maxBytes, String limitCode) throws IOException {
+    private byte[] readBounded(ZipFile zip, ZipArchiveEntry entry, int maxBytes, String limitCode, List<PackageValidationDiagnostic> diagnostics) throws IOException {
         try (InputStream input = zip.getInputStream(entry); ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[8192];
             int read;
             while ((read = input.read(buffer)) != -1) {
                 if (output.size() + read > maxBytes) {
-                    throw new BoundedReadException(limitCode);
+                    add(diagnostics, limitCode, "Package index exceeds the configured byte limit", entry.getName(), null);
+                    return null;
                 }
                 output.write(buffer, 0, read);
             }
+            CRC32 crc = new CRC32();
+            crc.update(output.toByteArray());
+            if (entry.getCrc() >= 0 && crc.getValue() != entry.getCrc()) {
+                add(diagnostics, "CRC_MISMATCH", "Package index CRC differs from ZIP metadata", entry.getName(), null);
+                return null;
+            }
+            long compressed = entry.getCompressedSize();
+            if (compressed > 0 && (double) output.size() / compressed > limits.maxCompressionRatio()) {
+                add(diagnostics, "COMPRESSION_RATIO_LIMIT_EXCEEDED", "Package index exceeds the configured compression-ratio limit", entry.getName(), null);
+                return null;
+            }
             return output.toByteArray();
-        } catch (BoundedReadException ex) {
-            return null;
         }
     }
 
-    private StreamedFile streamAndDigest(ZipFile zip, ZipArchiveEntry entry, boolean capture,
+    private StreamedFile streamAndDigest(ZipFile zip, ZipArchiveEntry entry, boolean capture, long remainingTotal,
                                          List<PackageValidationDiagnostic> diagnostics) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -319,7 +330,7 @@ public final class PluginPackageValidator {
                 int read;
                 while ((read = input.read(buffer)) != -1) {
                     count += read;
-                    if (count > limits.maxEntryBytes() || count > limits.maxTotalUncompressedBytes()) {
+                    if (count > limits.maxEntryBytes() || count > remainingTotal) {
                         add(diagnostics, "STREAM_SIZE_LIMIT_EXCEEDED", "Actual decompressed bytes exceed a configured limit", entry.getName(), null);
                         return null;
                     }
