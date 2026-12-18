@@ -200,6 +200,7 @@ public final class PluginPackageValidator {
             }
             if (manifestBytes != null && !hasErrors(diagnostics)) {
                 try {
+                    mapper.readTree(manifestBytes); // strict duplicate-key detection before the compatibility parser
                     PluginManifestDocument manifest = manifestParser.parse(new String(manifestBytes, StandardCharsets.UTF_8));
                     if (!manifest.id().toString().equals(index.pluginId())) {
                         add(diagnostics, "PACKAGE_PLUGIN_ID_MISMATCH", "Package index plugin ID does not match the embedded manifest", index.manifestPath(), "/metadata/id");
@@ -207,8 +208,8 @@ public final class PluginPackageValidator {
                     if (!manifest.version().toString().equals(index.pluginVersion())) {
                         add(diagnostics, "PACKAGE_PLUGIN_VERSION_MISMATCH", "Package index version does not match the embedded manifest", index.manifestPath(), "/metadata/version");
                     }
-                } catch (RuntimeException ex) {
-                    add(diagnostics, "EMBEDDED_MANIFEST_INVALID", "Embedded plugin manifest failed schema or semantic validation: " + safeMessage(ex), index.manifestPath(), null);
+                } catch (IOException | RuntimeException ex) {
+                    add(diagnostics, "EMBEDDED_MANIFEST_INVALID", "Embedded plugin manifest failed JSON, schema or semantic validation: " + safeMessage(ex), index.manifestPath(), null);
                 }
             }
             return new PackageValidationResult(index, diagnostics);
