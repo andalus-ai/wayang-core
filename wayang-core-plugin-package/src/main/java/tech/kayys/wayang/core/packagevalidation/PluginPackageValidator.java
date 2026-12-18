@@ -164,8 +164,6 @@ public final class PluginPackageValidator {
 
             long totalBytes = 0;
             byte[] manifestBytes = null;
-            Map<String, PluginPackageIndex.FileEntry> fileByPath = new HashMap<>();
-            for (PluginPackageIndex.FileEntry file : index.files()) fileByPath.put(file.path(), file);
             for (PluginPackageIndex.FileEntry file : index.files()) {
                 ZipArchiveEntry entry = byName.get(file.path());
                 if (entry.getSize() >= 0 && entry.getSize() != file.size()) {
@@ -259,11 +257,11 @@ public final class PluginPackageValidator {
             add(diagnostics, "MANIFEST_NOT_IN_INVENTORY", "The referenced manifest must be included in the file inventory", index.manifestPath(), "/metadata/manifestPath");
         }
         List<String> paths = new ArrayList<>(seen);
-        for (String path : paths) {
-            for (String other : paths) {
-                if (!path.equals(other) && other.startsWith(path + "/")) {
-                    add(diagnostics, "FILE_DIRECTORY_PREFIX_CONFLICT", "A file path cannot also be a parent directory", path, null);
-                }
+        paths.sort(String::compareTo);
+        for (int i = 0; i + 1 < paths.size(); i++) {
+            String path = paths.get(i);
+            if (paths.get(i + 1).startsWith(path + "/")) {
+                add(diagnostics, "FILE_DIRECTORY_PREFIX_CONFLICT", "A file path cannot also be a parent directory", path, null);
             }
         }
     }
@@ -376,8 +374,4 @@ public final class PluginPackageValidator {
     }
 
     private record StreamedFile(long size, String sha256, long crc32, byte[] captured) { }
-    private static final class BoundedReadException extends IOException {
-        private final String code;
-        private BoundedReadException(String code) { this.code = code; }
-    }
 }
