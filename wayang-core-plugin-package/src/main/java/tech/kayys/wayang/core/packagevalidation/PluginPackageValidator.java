@@ -797,7 +797,7 @@ public final class PluginPackageValidator {
         while (buffer.hasRemaining()) {
             int read = channel.read(buffer, position);
             if (read < 0) throw new IOException("Unexpected end of ZIP archive");
-            if (read == 0) continue;
+            if (read == 0) throw new IOException("File channel made no progress while reading ZIP archive");
             position += read;
         }
     }
@@ -882,7 +882,7 @@ public final class PluginPackageValidator {
             byte[] buffer = new byte[8192];
             int read;
             while ((read = input.read(buffer)) != -1) {
-                if (output.size() + read > maxBytes) {
+                if (read > maxBytes - output.size()) {
                     add(diagnostics, limitCode, "Package index exceeds the configured byte limit", entry.getName(), null);
                     return null;
                 }
@@ -895,7 +895,8 @@ public final class PluginPackageValidator {
                 return null;
             }
             long compressed = entry.getCompressedSize();
-            if (compressed > 0 && (double) output.size() / compressed > limits.maxCompressionRatio()) {
+            if (compressed == 0 && output.size() > 0
+                    || compressed > 0 && (double) output.size() / compressed > limits.maxCompressionRatio()) {
                 add(diagnostics, "COMPRESSION_RATIO_LIMIT_EXCEEDED", "Package index exceeds the configured compression-ratio limit", entry.getName(), null);
                 return null;
             }
@@ -914,11 +915,11 @@ public final class PluginPackageValidator {
                 byte[] buffer = new byte[8192];
                 int read;
                 while ((read = input.read(buffer)) != -1) {
-                    count += read;
-                    if (count > limits.maxEntryBytes() || count > remainingTotal) {
+                    if (read > limits.maxEntryBytes() - count || read > remainingTotal - count) {
                         add(diagnostics, "STREAM_SIZE_LIMIT_EXCEEDED", "Actual decompressed bytes exceed a configured limit", entry.getName(), null);
                         return null;
                     }
+                    count += read;
                     digest.update(buffer, 0, read);
                     crc.update(buffer, 0, read);
                     if (captured != null) {
