@@ -79,6 +79,78 @@ class PluginPackageRawZipConformanceTest {
         assertTrue(hasCode(result, "CRC_MISMATCH"), result.diagnostics().toString());
     }
 
+    @Test
+    void rejectsLocalAndCentralFileNameMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[30] = (byte) 'X';
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_NAME_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralMethodMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[8] = 8;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_METHOD_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralCrcMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[14] ^= 0x01;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_CRC_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTruncatedLocalHeader() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        byte[] truncated = java.util.Arrays.copyOf(archive, 18);
+        var result = validate(truncated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_INVALID") || hasCode(result, "LOCAL_HEADER_INVALID"),
+                result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTruncatedCentralDirectoryRecord() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        int centralOffset = findSignature(archive, 0x02014b50L);
+        byte[] truncated = java.util.Arrays.copyOf(archive, centralOffset + 20);
+        var result = validate(truncated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTwoNamesAliasingOneLocalHeader() throws Exception {
+        byte[] archive = zip(List.of(
+                Entry.regular(INDEX, INDEX_BYTES),
+                Entry.regular("payload.bin", bytes("payload"))));
+        int firstCentral = findSignature(archive, 0x02014b50L);
+        int firstNameLength = readShort(archive, firstCentral + 28);
+        int firstExtraLength = readShort(archive, firstCentral + 30);
+        int firstCommentLength = readShort(archive, firstCentral + 32);
+        int secondCentral = firstCentral + 46 + firstNameLength + firstExtraLength + firstCommentLength;
+        writeIntAt(archive, secondCentral + 42, 0);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DUPLICATE_LOCAL_HEADER_OFFSET"), result.diagnostics().toString());
+    }
+
+    @Test
+    void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
+        byte[] ordinary = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        byte[] zip64 = withZip64EndRecords(ordinary);
+        var result = validate(zip64);
+        assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
+        assertFalse(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
     private PackageValidationResult validate(byte[] bytes) throws Exception {
         Path archive = Files.createTempFile(temporaryDirectory, "raw-zip-", ".zip");
         Files.write(archive, bytes);
@@ -160,6 +232,74 @@ class PluginPackageRawZipConformanceTest {
         writeInt(output, centralOffset);
         writeShort(output, 0);
         return output.toByteArray();
+    }
+
+
+    private static int findSignature(byte[] bytes, long signature) {
+        for (int i = 0; i <= bytes.length - 4; i++) {
+            long value = Integer.toUnsignedLong((bytes[i] & 0xff)
+                    | ((bytes[i + 1] & 0xff) << 8)
+                    | ((bytes[i + 2] & 0xff) << 16)
+                    | ((bytes[i + 3] & 0xff) << 24));
+            if (value == signature) return i;
+        }
+        throw new IllegalArgumentException("ZIP signature not found: " + Long.toHexString(signature));
+    }
+
+    private static int readShort(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xff) | ((bytes[offset + 1] & 0xff) << 8);
+    }
+
+    private static void writeIntAt(byte[] bytes, int offset, long value) {
+        for (int i = 0; i < 4; i++) bytes[offset + i] = (byte) (value >>> (8 * i));
+    }
+
+    private static byte[] withZip64EndRecords(byte[] ordinary) throws Exception {
+        int eocdOffset = findSignature(ordinary, 0x06054b50L);
+        int centralOffset = (int) readUnsignedInt(ordinary, eocdOffset + 16);
+        int centralSize = (int) readUnsignedInt(ordinary, eocdOffset + 12);
+        int entries = readShort(ordinary, eocdOffset + 10);
+
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        output.write(ordinary, 0, eocdOffset);
+        long zip64Offset = output.size();
+
+        writeInt(output, 0x06064b50L);
+        writeInt(output, 44);
+        writeShort(output, 45);
+        writeShort(output, 45);
+        writeInt(output, 0);
+        writeInt(output, 0);
+        writeLong(output, entries);
+        writeLong(output, entries);
+        writeLong(output, centralSize);
+        writeLong(output, centralOffset);
+
+        writeInt(output, 0x07064b50L);
+        writeInt(output, 0);
+        writeLong(output, zip64Offset);
+        writeInt(output, 1);
+
+        writeInt(output, 0x06054b50L);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeShort(output, 0xffff);
+        writeShort(output, 0xffff);
+        writeInt(output, 0xffffffffL);
+        writeInt(output, 0xffffffffL);
+        writeShort(output, 0);
+        return output.toByteArray();
+    }
+
+    private static long readUnsignedInt(byte[] bytes, int offset) {
+        return Integer.toUnsignedLong((bytes[offset] & 0xff)
+                | ((bytes[offset + 1] & 0xff) << 8)
+                | ((bytes[offset + 2] & 0xff) << 16)
+                | ((bytes[offset + 3] & 0xff) << 24));
+    }
+
+    private static void writeLong(ByteArrayOutputStream output, long value) {
+        for (int i = 0; i < 8; i++) output.write((int) (value >>> (8 * i)) & 0xff);
     }
 
     private static void writeShort(ByteArrayOutputStream output, int value) {
