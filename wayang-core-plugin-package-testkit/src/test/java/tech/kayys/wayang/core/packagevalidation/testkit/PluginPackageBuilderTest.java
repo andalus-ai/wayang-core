@@ -69,6 +69,8 @@ class PluginPackageBuilderTest {
         assertThrows(IllegalArgumentException.class,
                 () -> builder.addFile("../escape.txt", PluginPackageTestkit.utf8("no")));
         assertThrows(IllegalArgumentException.class,
+                () -> builder.addFile("payload\\escape.txt", PluginPackageTestkit.utf8("no")));
+        assertThrows(IllegalArgumentException.class,
                 () -> builder.addFile("plugin-manifest.json", PluginPackageTestkit.utf8("duplicate")));
     }
 
