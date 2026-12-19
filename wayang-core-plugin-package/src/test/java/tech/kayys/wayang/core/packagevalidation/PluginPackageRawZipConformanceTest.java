@@ -266,6 +266,10 @@ class PluginPackageRawZipConformanceTest {
         writeLongAt(duplicated, zip64End + 48, readLong(duplicated, zip64End + 48) + fieldBytes);
         int zip64Locator = findSignature(duplicated, 0x07064b50L);
         writeLongAt(duplicated, zip64Locator + 8, readLong(duplicated, zip64Locator + 8) + fieldBytes);
+        int endRecord = findSignature(duplicated, 0x06054b50L);
+        long classicOffset = Integer.toUnsignedLong(readShort(duplicated, endRecord + 16))
+                | (Integer.toUnsignedLong(readShort(duplicated, endRecord + 18)) << 16);
+        writeIntAt(duplicated, endRecord + 16, classicOffset + fieldBytes);
         var result = validate(duplicated);
         assertFalse(result.isValid());
         assertTrue(hasCode(result, "LOCAL_ZIP64_SIZES_INVALID")
