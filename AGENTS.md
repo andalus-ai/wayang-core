@@ -24,6 +24,8 @@ These instructions apply to the entire wayang-core repository.
 - Use immutable value types where compatible with the selected Java baseline.
 - Validate untrusted manifests, package archives and protocol payloads at boundaries; bound sizes, nesting, entry counts and decompressed bytes.
 - Keep package-index validation separate from plugin-manifest parsing; never extract untrusted archives or execute package contents during conformance checks.
+- Keep publisher testkit/build helpers in a separate test-oriented artifact; do not make production runtime artifacts depend on the testkit.
+- Deterministic test archives and checked-in sample packages are conformance fixtures, not publisher trust, signing, installation, activation, or production artifact guarantees.
 - Do not use Java class names as public component identity.
 - Do not expose Quarkus, Hibernate, Panache, Mutiny, or vendor-specific types from neutral domain APIs.
 - Keep UI metadata renderer-neutral; never couple contracts to Flutter widgets.

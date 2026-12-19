@@ -156,3 +156,28 @@ Still required before production reliance:
 1. Add byte-crafted ZIP64 entry-size/offset boundary fixtures, malformed ZIP64 extra-field cases, data-descriptor mismatch cases, and additional overlap/preamble/trailing-data cases. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
 2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
+
+## 12. Publisher-facing testkit and sample
+
+The experimental `wayang-core-plugin-package-testkit` artifact is intended to be added with test scope by plugin publishers and integration-test projects. It is not a production publishing runtime dependency.
+
+- `PluginPackageBuilder` creates a package index from the supplied plugin identity, version, manifest bytes and payload files.
+- It validates portable paths and file/directory collisions before writing.
+- It sorts inventory and archive entries, uses STORED ZIP entries, computes CRC32 and SHA-256 from the actual bytes, and fixes ZIP timestamps to the DOS epoch so identical inputs produce identical archive bytes.
+- `PluginPackageTestkit.assertValid(Path)` delegates to the same `PluginPackageValidator` used by hosts. `assertInvalid(Path, ...)` checks expected stable diagnostic codes.
+- The builder does not sign, publish, resolve dependencies, authorize permissions, install or activate a package.
+
+A complete unpacked v1 sample is checked in at [samples/plugin-packages/acme-csv-tools](../samples/plugin-packages/acme-csv-tools/). Its package index contains the exact byte lengths and SHA-256 digests for the embedded v1 manifest and non-executable README payload. The testkit test builds a deterministic ZIP from these sample files, compares the generated index with the checked-in index and validates the archive through the host validator.
+
+Example test usage:
+
+```java
+Path archive = PluginPackageBuilder
+        .forPlugin("acme.csv-tools", "1.2.3", "plugin-manifest.json", manifestBytes)
+        .addFile("payload/README.md", readmeBytes)
+        .writeTo(outputPath);
+
+PluginPackageTestkit.assertValid(archive);
+```
+
+The artifact remains experimental: its Maven reactor and schema CI passed for the implementation commit, while downstream publisher integration and consumer compatibility are not yet characterized.
