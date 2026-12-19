@@ -164,6 +164,46 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void acceptsSignedDataDescriptorWhenMetadataMatchesCentralDirectory() throws Exception {
+        byte[] data = INDEX_BYTES;
+        long crc = crc(data);
+        var result = validate(zipWithDataDescriptor(true, crc, data.length, data.length));
+        assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void acceptsUnsignedDataDescriptorWhenMetadataMatchesCentralDirectory() throws Exception {
+        byte[] data = INDEX_BYTES;
+        long crc = crc(data);
+        var result = validate(zipWithDataDescriptor(false, crc, data.length, data.length));
+        assertFalse(result.isValid());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsDataDescriptorCrcMismatch() throws Exception {
+        byte[] data = INDEX_BYTES;
+        long crc = crc(data);
+        var result = validate(zipWithDataDescriptor(true, crc ^ 1L, data.length, data.length));
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsDataDescriptorSizeMismatch() throws Exception {
+        byte[] data = INDEX_BYTES;
+        long crc = crc(data);
+        var result = validate(zipWithDataDescriptor(true, crc, data.length + 1L, data.length));
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DATA_DESCRIPTOR_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
         byte[] zip64 = zip64Archive();
         var result = validate(zip64);
@@ -254,6 +294,65 @@ class PluginPackageRawZipConformanceTest {
         return output.toByteArray();
     }
 
+
+    private static byte[] zipWithDataDescriptor(boolean signature, long descriptorCrc,
+                                                 long descriptorCompressedSize, long descriptorSize)
+            throws Exception {
+        byte[] name = INDEX.getBytes(StandardCharsets.UTF_8);
+        byte[] data = INDEX_BYTES;
+        long actualCrc = crc(data);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+        writeInt(output, 0x04034b50L);
+        writeShort(output, 20);
+        writeShort(output, 0x0008);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeInt(output, 0);
+        writeInt(output, 0);
+        writeInt(output, 0);
+        writeShort(output, name.length);
+        writeShort(output, 0);
+        output.write(name);
+        output.write(data);
+
+        if (signature) writeInt(output, 0x08074b50L);
+        writeInt(output, descriptorCrc);
+        writeInt(output, descriptorCompressedSize);
+        writeInt(output, descriptorSize);
+
+        int centralOffset = output.size();
+        writeInt(output, 0x02014b50L);
+        writeShort(output, (3 << 8) | 20);
+        writeShort(output, 20);
+        writeShort(output, 0x0008);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeInt(output, actualCrc);
+        writeInt(output, data.length);
+        writeInt(output, data.length);
+        writeShort(output, name.length);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeInt(output, ((long) 0100644) << 16);
+        writeInt(output, 0);
+        output.write(name);
+
+        int centralSize = output.size() - centralOffset;
+        writeInt(output, 0x06054b50L);
+        writeShort(output, 0);
+        writeShort(output, 0);
+        writeShort(output, 1);
+        writeShort(output, 1);
+        writeInt(output, centralSize);
+        writeInt(output, centralOffset);
+        writeShort(output, 0);
+        return output.toByteArray();
+    }
 
     private static int findSignature(byte[] bytes, long signature) {
         for (int i = 0; i <= bytes.length - 4; i++) {
