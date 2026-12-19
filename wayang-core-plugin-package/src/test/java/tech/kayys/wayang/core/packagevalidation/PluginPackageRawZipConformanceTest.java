@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
 
+import org.apache.commons.compress.archivers.zip.Zip64Mode;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -77,6 +80,95 @@ class PluginPackageRawZipConformanceTest {
         var result = validate(archive);
         assertFalse(result.isValid());
         assertTrue(hasCode(result, "CRC_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralFileNameMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[30] = (byte) 'X';
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_NAME_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralMethodMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[8] = 8;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_METHOD_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralCrcMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[14] ^= 0x01;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_CRC_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralGeneralPurposeFlagMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[6] = 0x02;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_FLAGS_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralSizeMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[22] = 0x03;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTruncatedLocalHeader() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        byte[] truncated = java.util.Arrays.copyOf(archive, 18);
+        var result = validate(truncated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_INVALID") || hasCode(result, "LOCAL_HEADER_INVALID"),
+                result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTruncatedCentralDirectoryRecord() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        int centralOffset = findSignature(archive, 0x02014b50L);
+        byte[] truncated = java.util.Arrays.copyOf(archive, centralOffset + 20);
+        var result = validate(truncated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTwoNamesAliasingOneLocalHeader() throws Exception {
+        byte[] archive = zip(List.of(
+                Entry.regular(INDEX, INDEX_BYTES),
+                Entry.regular("payload.bin", bytes("payload"))));
+        int firstCentral = findSignature(archive, 0x02014b50L);
+        int firstNameLength = readShort(archive, firstCentral + 28);
+        int firstExtraLength = readShort(archive, firstCentral + 30);
+        int firstCommentLength = readShort(archive, firstCentral + 32);
+        int secondCentral = firstCentral + 46 + firstNameLength + firstExtraLength + firstCommentLength;
+        writeIntAt(archive, secondCentral + 42, 0);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DUPLICATE_LOCAL_HEADER_OFFSET"), result.diagnostics().toString());
+    }
+
+    @Test
+    void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
+        byte[] zip64 = zip64Archive();
+        var result = validate(zip64);
+        assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
+        assertFalse(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
     }
 
     private PackageValidationResult validate(byte[] bytes) throws Exception {
@@ -160,6 +252,39 @@ class PluginPackageRawZipConformanceTest {
         writeInt(output, centralOffset);
         writeShort(output, 0);
         return output.toByteArray();
+    }
+
+
+    private static int findSignature(byte[] bytes, long signature) {
+        for (int i = 0; i <= bytes.length - 4; i++) {
+            long value = Integer.toUnsignedLong((bytes[i] & 0xff)
+                    | ((bytes[i + 1] & 0xff) << 8)
+                    | ((bytes[i + 2] & 0xff) << 16)
+                    | ((bytes[i + 3] & 0xff) << 24));
+            if (value == signature) return i;
+        }
+        throw new IllegalArgumentException("ZIP signature not found: " + Long.toHexString(signature));
+    }
+
+    private static int readShort(byte[] bytes, int offset) {
+        return (bytes[offset] & 0xff) | ((bytes[offset + 1] & 0xff) << 8);
+    }
+
+    private static void writeIntAt(byte[] bytes, int offset, long value) {
+        for (int i = 0; i < 4; i++) bytes[offset + i] = (byte) (value >>> (8 * i));
+    }
+
+    private byte[] zip64Archive() throws Exception {
+        Path archive = Files.createTempFile(temporaryDirectory, "zip64-", ".zip");
+        try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(archive.toFile())) {
+            zip.setUseZip64(Zip64Mode.Always);
+            ZipArchiveEntry entry = new ZipArchiveEntry(INDEX);
+            zip.putArchiveEntry(entry);
+            zip.write(INDEX_BYTES);
+            zip.closeArchiveEntry();
+            zip.finish();
+        }
+        return Files.readAllBytes(archive);
     }
 
     private static void writeShort(ByteArrayOutputStream output, int value) {
