@@ -27,6 +27,7 @@ These instructions apply to the entire wayang-core repository.
 - Validate EOCD/ZIP64 end records and physical central-directory bounds before trusting local-entry offsets; reject multi-disk archives, preambles and trailing bytes under the package archive profile.
 - Parse central-directory records within their declared byte range and compare parsed metadata with the archive library view. ZIP64 extra fields must be bounded, unique, complete for every sentinel field, and reject signed-negative/out-of-range values; do not trust library parsing alone for these consistency checks.
 - Treat archive-level ZIP records explicitly: validate ZIP64 EOCD extensible-sector lengths against the locator, and do not treat ZIP central-directory digital-signature records as publisher authentication.
+- Test malformed ZIP64 EOCD record lengths at the package-validator boundary: undersized fixed bodies, extensible-sector/locator overlap and checked-arithmetic overflow must fail closed with stable structural diagnostics.
 - Keep publisher testkit/build helpers in a separate test-oriented artifact; do not make production runtime artifacts depend on the testkit.
 - Deterministic test archives and checked-in sample packages are conformance fixtures, not publisher trust, signing, installation, activation, or production artifact guarantees.
 - Do not use Java class names as public component identity.
