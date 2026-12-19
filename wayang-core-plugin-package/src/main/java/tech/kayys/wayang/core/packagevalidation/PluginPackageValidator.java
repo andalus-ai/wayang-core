@@ -3,10 +3,14 @@ package tech.kayys.wayang.core.packagevalidation;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.text.Normalizer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -124,6 +128,7 @@ public final class PluginPackageValidator {
                     add(diagnostics, "UNSUPPORTED_COMPRESSION_METHOD", "Only STORED and DEFLATED ZIP entries are supported", name, null);
                 }
             }
+            validateLocalHeaders(archive, entries, diagnostics);
             if (hasErrors(diagnostics)) return new PackageValidationResult(null, diagnostics);
 
             ZipArchiveEntry indexEntry = byName.get(INDEX_PATH);
@@ -213,6 +218,159 @@ public final class PluginPackageValidator {
                 }
             }
             return new PackageValidationResult(index, diagnostics);
+        }
+    }
+
+
+    /**
+     * Cross-checks the central-directory view against every local file header.
+     * Commons Compress resolves local data offsets, but package validation also
+     * requires the local and central names, flags, methods, CRCs and sizes to agree.
+     */
+    private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries,
+                                      List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        Set<Long> localOffsets = new HashSet<>();
+        List<ZipArchiveEntry> ordered = new ArrayList<>(entries);
+        ordered.sort(java.util.Comparator.comparingLong(ZipArchiveEntry::getLocalHeaderOffset));
+
+        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
+            for (ZipArchiveEntry entry : ordered) {
+                long offset = entry.getLocalHeaderOffset();
+                if (!localOffsets.add(offset)) {
+                    add(diagnostics, "DUPLICATE_LOCAL_HEADER_OFFSET",
+                            "Multiple central-directory entries reference the same local file header",
+                            entry.getName(), null);
+                    continue;
+                }
+                if (offset < 0 || offset > channel.size() - 30) {
+                    add(diagnostics, "LOCAL_HEADER_INVALID",
+                            "Local file header is outside the archive bounds", entry.getName(), null);
+                    continue;
+                }
+
+                ByteBuffer header = ByteBuffer.allocate(30).order(ByteOrder.LITTLE_ENDIAN);
+                readFully(channel, header, offset);
+                header.flip();
+                long signature = Integer.toUnsignedLong(header.getInt());
+                header.getShort(); // version needed
+                int flags = Short.toUnsignedInt(header.getShort());
+                int method = Short.toUnsignedInt(header.getShort());
+                header.position(14);
+                long localCrc = Integer.toUnsignedLong(header.getInt());
+                long localCompressedSize = Integer.toUnsignedLong(header.getInt());
+                long localSize = Integer.toUnsignedLong(header.getInt());
+                int nameLength = Short.toUnsignedInt(header.getShort());
+                int extraLength = Short.toUnsignedInt(header.getShort());
+
+                if (signature != 0x04034b50L) {
+                    add(diagnostics, "LOCAL_HEADER_INVALID",
+                            "Local file header signature is invalid", entry.getName(), null);
+                    continue;
+                }
+                long variableLength = (long) nameLength + extraLength;
+                long dataOffset = offset + 30L + variableLength;
+                if (dataOffset < offset || dataOffset > channel.size()
+                        || entry.getCompressedSize() < 0
+                        || entry.getCompressedSize() > channel.size() - dataOffset) {
+                    add(diagnostics, "LOCAL_HEADER_INVALID",
+                            "Local file header name, extra data or payload exceeds archive bounds",
+                            entry.getName(), null);
+                    continue;
+                }
+
+                byte[] localName = new byte[nameLength];
+                readFully(channel, ByteBuffer.wrap(localName), offset + 30L);
+                byte[] expectedName = entry.getName().getBytes(StandardCharsets.UTF_8);
+                if (!java.util.Arrays.equals(localName, expectedName)) {
+                    add(diagnostics, "LOCAL_CENTRAL_NAME_MISMATCH",
+                            "Local file name differs from the central-directory name", entry.getName(), null);
+                }
+                if (flags != entry.getRawFlag()) {
+                    add(diagnostics, "LOCAL_CENTRAL_FLAGS_MISMATCH",
+                            "Local general-purpose flags differ from central-directory flags", entry.getName(), null);
+                }
+                if (method != entry.getMethod()) {
+                    add(diagnostics, "LOCAL_CENTRAL_METHOD_MISMATCH",
+                            "Local compression method differs from the central-directory method", entry.getName(), null);
+                }
+
+                boolean hasDataDescriptor = (flags & 0x0008) != 0;
+                if (!hasDataDescriptor || localCrc != 0) {
+                    if (localCrc != entry.getCrc()) {
+                        add(diagnostics, "LOCAL_CENTRAL_CRC_MISMATCH",
+                                "Local CRC differs from the central-directory CRC", entry.getName(), null);
+                    }
+                }
+                if (!hasDataDescriptor || localCompressedSize != 0 || localSize != 0) {
+                    long[] localSizes = resolveLocalSizes(channel, offset + 30L + nameLength,
+                            extraLength, localSize, localCompressedSize, entry.getName(), diagnostics);
+                    if (localSizes != null) {
+                        if (localSizes[0] != entry.getSize() || localSizes[1] != entry.getCompressedSize()) {
+                            add(diagnostics, "LOCAL_CENTRAL_SIZE_MISMATCH",
+                                    "Local uncompressed or compressed size differs from central-directory metadata",
+                                    entry.getName(), null);
+                        }
+                    }
+                }
+            }
+        }
+
+        for (int i = 0; i + 1 < ordered.size(); i++) {
+            ZipArchiveEntry current = ordered.get(i);
+            ZipArchiveEntry next = ordered.get(i + 1);
+            long dataEnd = current.getDataOffset() + current.getCompressedSize();
+            if (dataEnd > next.getLocalHeaderOffset()) {
+                add(diagnostics, "LOCAL_ENTRY_OVERLAP",
+                        "A ZIP entry payload overlaps the next local file header", current.getName(), null);
+            }
+        }
+    }
+
+    private long[] resolveLocalSizes(FileChannel channel, long extraOffset, int extraLength,
+                                     long uncompressed32, long compressed32, String entryName,
+                                     List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        long uncompressed = uncompressed32;
+        long compressed = compressed32;
+        boolean needsUncompressed64 = uncompressed32 == 0xffffffffL;
+        boolean needsCompressed64 = compressed32 == 0xffffffffL;
+        if (!needsUncompressed64 && !needsCompressed64) {
+            return new long[] { uncompressed, compressed };
+        }
+
+        ByteBuffer extra = ByteBuffer.allocate(extraLength).order(ByteOrder.LITTLE_ENDIAN);
+        if (extraLength > 0) readFully(channel, extra, extraOffset);
+        extra.flip();
+        while (extra.remaining() >= 4) {
+            int id = Short.toUnsignedInt(extra.getShort());
+            int length = Short.toUnsignedInt(extra.getShort());
+            if (length > extra.remaining()) break;
+            int end = extra.position() + length;
+            if (id == 0x0001) {
+                if (needsUncompressed64) {
+                    if (extra.position() + 8 > end) break;
+                    uncompressed = extra.getLong();
+                    if (uncompressed < 0) break;
+                }
+                if (needsCompressed64) {
+                    if (extra.position() + 8 > end) break;
+                    compressed = extra.getLong();
+                    if (compressed < 0) break;
+                }
+                return new long[] { uncompressed, compressed };
+            }
+            extra.position(end);
+        }
+        add(diagnostics, "LOCAL_ZIP64_SIZES_INVALID",
+                "Local ZIP64 size metadata is missing or malformed", entryName, null);
+        return null;
+    }
+
+    private static void readFully(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
+        while (buffer.hasRemaining()) {
+            int read = channel.read(buffer, position);
+            if (read < 0) throw new IOException("Unexpected end of ZIP archive");
+            if (read == 0) continue;
+            position += read;
         }
     }
 
