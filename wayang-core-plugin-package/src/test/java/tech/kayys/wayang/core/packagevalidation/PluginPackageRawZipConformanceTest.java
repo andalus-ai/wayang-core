@@ -107,6 +107,24 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsLocalAndCentralGeneralPurposeFlagMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[6] = 0x02;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_FLAGS_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsLocalAndCentralSizeMismatch() throws Exception {
+        byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        archive[22] = 0x03;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_CENTRAL_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsTruncatedLocalHeader() throws Exception {
         byte[] archive = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
         byte[] truncated = java.util.Arrays.copyOf(archive, 18);
