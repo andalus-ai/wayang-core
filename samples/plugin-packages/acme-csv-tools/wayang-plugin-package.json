@@ -1,0 +1,21 @@
+{
+  "apiVersion": "1.0",
+  "kind": "PluginPackage",
+  "metadata": {
+    "id": "acme.csv-tools",
+    "version": "1.2.3",
+    "manifestPath": "plugin-manifest.json"
+  },
+  "files": [
+    {
+      "path": "payload/README.md",
+      "size": 229,
+      "sha256": "1ee78afb47acc351c630f63c103f88a9be074894e73ffa5ec011dcaad0171c89"
+    },
+    {
+      "path": "plugin-manifest.json",
+      "size": 466,
+      "sha256": "8073442b36fe18a79f37921557ca3ff3a25c004aad2e8aff9c29f410ff392ad2"
+    }
+  ]
+}

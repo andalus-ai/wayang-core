@@ -5,22 +5,59 @@ This module contains the experimental local worker-process transport.
 ## Implemented slices
 
 - Bounded UTF-8 JSONL frame reading and writing.
-- Explicit executable/argument launch with an absolute executable path.
-- Clean environment construction: inherited environment variables are removed;
-  only operator-configured entries are passed to the child.
+- Explicit executable/argument launch with an absolute executable path and an
+  operator-configured child environment.
 - Fixed-capacity stderr diagnostic ring buffer retaining the newest bytes.
+- Concurrent stdout and stderr pumps. Stdout uses a bounded event queue and
+  treats malformed framing as terminal; stderr is continuously drained into
+  the bounded diagnostic ring.
+- A thread-safe worker lifecycle state machine.
+- `WorkerProcessSession`, which owns the child process and all standard
+  streams, sends and receives transport frames, waits for process exit, and
+  performs bounded graceful/forced termination and stream cleanup.
+- A canonical-schema-backed JSON codec for HELLO/READY frames and worker
+  descriptions. The module packages the repository's v1 schemas as resources;
+  it does not maintain a second copy of those schemas.
+- A bounded startup handshake that verifies protocol compatibility, configured
+  worker identity, exact capability/version/implementation binding, and
+  required features before the session can transition to READY.
+- Sequential INVOKE/RESULT support with canonical request/response schema
+  validation, exact invocation-ID correlation, request-deadline enforcement,
+  and enforcement of the worker-advertised request/response frame-size limits.
+- Structured success and failure results. A valid worker FAILED response is a
+  known terminal outcome; transport/protocol failure after sending INVOKE is
+  surfaced as an unknown outcome and the process is reaped to prevent late
+  frames from contaminating a subsequent invocation.
 
-## Boundaries
+## Session responsibilities and boundaries
+
+The session supervisor continues to own process and stream lifecycle only.
+`WorkerProcessHandshake` performs the startup protocol separately: it sends
+HELLO, waits within the configured startup deadline, validates READY and the
+worker description against the canonical v1 JSON Schemas, checks the exact
+host-selected implementation binding and required features, then calls
+`markReady()`. Any failed handshake marks the session unhealthy and performs
+bounded shutdown before returning the error. The frame reader/writer still
+only enforce JSONL framing, UTF-8 validity, and byte limits; JSON syntax and
+schema validation belong to the protocol codec.
+
+`WorkerProcessInvoker` supports one in-flight invocation per READY session.
+It does not retry. After a request is sent, timeout, EOF, malformed framing,
+invalid response, or invocation-ID mismatch is reported with
+`outcomeUnknown=true`; the session is shut down because the worker may have
+executed the request and a late response must not be mistaken for a later
+invocation. A schema-valid FAILED response is returned as a known result with
+its stable error code and retryable flag; retry policy remains with the caller.
+
+Cancellation/CANCEL, DRAIN/DRAINED semantics, multiplexing, remote transport,
+and package activation remain out of scope.
 
 The launcher does not invoke a shell, download artifacts, or execute package
 archives. The process boundary is not a malicious-code sandbox. The host must
 supply an operator-approved executable and apply OS/container isolation where
 untrusted code is involved.
 
-The stderr buffer is intended for bounded operator diagnostics only. Snapshots
-may contain sensitive data and must never be copied into workflow outputs or
-protocol error messages.
-
-The module still does not implement JSON parsing/schema validation, startup
-handshake, invocation correlation, cancellation, drain, process supervision,
-retry, or remote transport.
+The stderr buffer is sensitive operator diagnostics. Never forward snapshots
+to workflow callers or include them in protocol error messages. Process waits,
+graceful termination, forced termination, and pump joins are bounded by the
+operator-supplied configuration.

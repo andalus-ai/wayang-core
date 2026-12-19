@@ -260,3 +260,47 @@ Therefore distinguish three separate operations:
 3. **Runtime plugin lifecycle:** package validation at the runtime, compatibility resolution, code loading, activation, executor binding and safe deactivation.
 
 Console may distribute a signed package and request a deployment, but that does not make it the plugin classloader or execution host. The earlier statement that Console inventory is not an artifact installer remains correct but incomplete if generalized to all Console capabilities; Console does provide artifact storage/distribution and deployment metadata services.
+
+
+## Follow-up audit — reconcile the implemented REST management path with the protobuf schema
+
+Reviewed the current Wayang, Wayang Console and Wayang Core default branches on 2026-12-17. This closes the earlier uncertainty about whether the existing protobuf service is the live runtime-management transport.
+
+### Confirmed implementation
+
+| Surface | Source | Status |
+|---|---|---|
+| Console REST enrollment and heartbeat | `backend/src/main/java/ai/wayang/console/api/RuntimeRegistryResource.java` | Implemented JSON endpoints under `/api/v1/runtime` |
+| Console REST inventory | `RuntimeRegistryResource.reportInventory` + `RuntimeInventoryService` | Implemented full inventory replacement; per-collection limit 1000; validates duplicates and workflow SHA-256 digest |
+| Console REST command polling and acknowledgement | `backend/src/main/java/ai/wayang/console/api/RuntimeCommandResource.java` + `RuntimeCommandService` | Implemented bearer-authenticated polling and acknowledgement |
+| Wayang runtime client | `wayang-management-client/src/main/java/tech/kayys/wayang/management/client/ManagementClient.java` | Implemented synchronous REST/JSON adapter for the five operations |
+| Console protobuf schema | `contracts/proto/wayang/management/v1/management.proto` | Compiled for generated message compatibility tests; no native RuntimeManagement gRPC adapter established by the inspected implementation |
+| Protobuf compatibility tests | `backend/src/test/java/ai/wayang/console/contracts/ManagementContractCompatibilityTest.java` | Ten request/response binary goldens, service/method and field checks, unknown-field forwarding |
+
+### Material REST/protobuf mismatches
+
+The two surfaces are not interchangeable merely because they describe similarly named operations:
+
+- REST enrollment consumes a one-time enrollment token and returns a registration bearer secret and expiry. Protobuf Register currently has neither an enrollment proof field nor a registration bearer-secret response.
+- REST binds organization/environment through the consumed enrollment grant and subsequent bearer credential. Protobuf carries public instance/registration identifiers in messages; it does not define an equivalent secret authentication mechanism.
+- REST enrollment currently omits caller-supplied environment identity; protobuf RuntimeIdentity includes environment_id.
+- REST command payload is represented as a JSON string in its command DTO; protobuf ManagementCommand.typed_payload is bytes. No canonical media type, schema/version or size mapping has been established.
+- REST acknowledgements include verified artifact digest and richer result fields; protobuf acknowledgement currently has status/message and a boolean accepted response.
+- REST inventory is explicitly full replacement and returns revision/counts/report time; protobuf currently returns only accepted_revision.
+- REST poll defaults/clamps its limit and exposes delivery attempt count; protobuf uses max_commands and the command message has no attempt count.
+
+The Wayang management client targets the live REST/JSON API, not the protobuf service. The Console compiles protobuf into generated Java classes for schema compatibility tests; this alone is not a gRPC server or runtime interoperability proof.
+
+### Accepted sequencing decision
+
+Keep REST/JSON as the canonical implemented management transport for the current migration. Keep the protobuf schema as a separately versioned, schema-only compatibility artifact until a deliberate transport and semantic reconciliation is approved. Do not extract/publish a Core management-contract artifact yet, do not remove the Console-owned schema, and do not describe the protobuf service as the live Console management API.
+
+Before Core extraction, require:
+1. An approved field-level mapping for all five operations, including enrollment proof, credential delivery/rotation, server-side tenant/environment binding, payload encoding/limits, inventory replace semantics, poll delivery metadata, acknowledgement evidence and retry/error semantics.
+2. A clear decision whether REST remains the sole production transport or whether a complete five-operation gRPC adapter is also supported.
+3. A shared conformance harness exercising the real Wayang client against the real Console adapter, including expired/revoked credentials, command delivery/acknowledgement, unknown additive fields and supported-version rollback.
+4. Only after those gates, move the canonical schema/artifact into Core and migrate both consumers.
+
+### Observability implication
+
+The current REST management API has no lifecycle telemetry/event ingestion operation. Heartbeat health is a coarse runtime health field; inventory is a replacement snapshot; deployment observed-state reporting is a separate reconciliation endpoint. None is a substitute for a versioned lifecycle-event or aggregate-metrics contract. Any such telemetry extension must be designed independently with bounded payloads, retention, freshness, sequence/replay and acknowledgement semantics.
