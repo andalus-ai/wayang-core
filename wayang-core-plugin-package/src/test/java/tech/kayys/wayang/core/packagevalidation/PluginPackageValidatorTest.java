@@ -51,6 +51,46 @@ class PluginPackageValidatorTest {
     }
 
     @Test
+    void rejectsPackageIndexBeyondConfiguredByteLimit() throws Exception {
+        Path archive = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        PackageValidationLimits defaults = PackageValidationLimits.defaults();
+        PackageValidationLimits limits = new PackageValidationLimits(
+                defaults.maxArchiveBytes(),
+                defaults.maxEntries(),
+                defaults.maxEntryBytes(),
+                defaults.maxTotalUncompressedBytes(),
+                defaults.maxCompressionRatio(),
+                64,
+                defaults.maxManifestBytes());
+
+        var result = new PluginPackageValidator(limits).validate(archive);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("INDEX_SIZE_LIMIT_EXCEEDED")), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsManifestBeyondConfiguredCaptureLimit() throws Exception {
+        Path archive = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        PackageValidationLimits defaults = PackageValidationLimits.defaults();
+        PackageValidationLimits limits = new PackageValidationLimits(
+                defaults.maxArchiveBytes(),
+                defaults.maxEntries(),
+                defaults.maxEntryBytes(),
+                defaults.maxTotalUncompressedBytes(),
+                defaults.maxCompressionRatio(),
+                defaults.maxIndexBytes(),
+                64);
+
+        var result = new PluginPackageValidator(limits).validate(archive);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("MANIFEST_SIZE_LIMIT_EXCEEDED")), result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsTraversalEntryEvenWhenItIsDeclared() throws Exception {
         byte[] payload = "unsafe".getBytes(StandardCharsets.UTF_8);
         Map<String, byte[]> entries = new LinkedHashMap<>();
