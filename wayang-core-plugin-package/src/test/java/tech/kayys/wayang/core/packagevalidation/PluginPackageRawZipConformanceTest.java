@@ -248,6 +248,35 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsDuplicateLocalZip64ExtraFields() throws Exception {
+        byte[] archive = zip64DataDescriptorArchive();
+        int extra = findLocalExtraField(archive, 0x0001);
+        int localHeader = findSignature(archive, 0x04034b50L);
+        int nameLength = readShort(archive, localHeader + 26);
+        int extraLength = readShort(archive, localHeader + 28);
+        int fieldLength = readShort(archive, extra + 2);
+        int fieldBytes = 4 + fieldLength;
+        int insertAt = extra + fieldBytes;
+        byte[] duplicated = new byte[archive.length + fieldBytes];
+        System.arraycopy(archive, 0, duplicated, 0, insertAt);
+        System.arraycopy(archive, extra, duplicated, insertAt, fieldBytes);
+        System.arraycopy(archive, insertAt, duplicated, insertAt + fieldBytes, archive.length - insertAt);
+        writeShortAt(duplicated, localHeader + 28, extraLength + fieldBytes);
+        int zip64End = findSignature(duplicated, 0x06064b50L);
+        writeLongAt(duplicated, zip64End + 48, readLong(duplicated, zip64End + 48) + fieldBytes);
+        int zip64Locator = findSignature(duplicated, 0x07064b50L);
+        writeLongAt(duplicated, zip64Locator + 8, readLong(duplicated, zip64Locator + 8) + fieldBytes);
+        int endRecord = findSignature(duplicated, 0x06054b50L);
+        long classicOffset = Integer.toUnsignedLong(readShort(duplicated, endRecord + 16))
+                | (Integer.toUnsignedLong(readShort(duplicated, endRecord + 18)) << 16);
+        writeIntAt(duplicated, endRecord + 16, classicOffset + fieldBytes);
+        var result = validate(duplicated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_ZIP64_SIZES_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsMissingLocalZip64ExtraField() throws Exception {
         byte[] archive = zip64DataDescriptorArchive();
         int extra = findLocalExtraField(archive, 0x0001);
@@ -319,9 +348,62 @@ class PluginPackageRawZipConformanceTest {
         writeShortAt(archive, extra + 2, 8);
         var result = validate(archive);
         assertFalse(result.isValid());
-        assertTrue(hasCode(result, "ARCHIVE_INVALID")
-                || hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
-                || hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_INVALID"), result.diagnostics().toString());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsNegativeZip64CentralLocalHeaderOffset() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 4 + 16, Long.MIN_VALUE);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "CENTRAL_DIRECTORY_ENTRY_MISMATCH")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void acceptsZip64EndRecordWithExtensibleDataSector() throws Exception {
+        byte[] original = zip64Archive();
+        int zip64End = findSignature(original, 0x06064b50L);
+        byte[] extended = new byte[original.length + 8];
+        int insertion = zip64End + 56;
+        System.arraycopy(original, 0, extended, 0, insertion);
+        extended[insertion] = 0x11;
+        extended[insertion + 1] = 0x22;
+        extended[insertion + 2] = 0x33;
+        extended[insertion + 3] = 0x44;
+        extended[insertion + 4] = 0x55;
+        extended[insertion + 5] = 0x66;
+        extended[insertion + 6] = 0x77;
+        extended[insertion + 7] = (byte) 0x88;
+        System.arraycopy(original, insertion, extended, insertion + 8, original.length - insertion);
+        writeLongAt(extended, zip64End + 4, 52);
+
+        var result = validate(extended);
+        assertArchiveStructureValid(result);
+        assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
+    }
+
+    @Test
+    void rejectsCentralDirectoryDigitalSignatureRecord() throws Exception {
+        byte[] original = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        int endRecord = findSignature(original, 0x06054b50L);
+        byte[] signed = new byte[original.length + 8];
+        System.arraycopy(original, 0, signed, 0, endRecord);
+        writeIntAt(signed, endRecord, 0x05054b50L);
+        writeShortAt(signed, endRecord + 4, 2);
+        signed[endRecord + 6] = 0x41;
+        signed[endRecord + 7] = 0x42;
+        System.arraycopy(original, endRecord, signed, endRecord + 8, original.length - endRecord);
+
+        var result = validate(signed);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID")
+                || hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
     }
 
     @Test
