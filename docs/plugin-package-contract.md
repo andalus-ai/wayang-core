@@ -149,7 +149,7 @@ Byte-crafted ZIP tests now additionally cover:
 - a truncated end-of-central-directory record;
 - CRC corruption in the package-index entry.
 
-The raw fixtures directly construct local file headers, central-directory records and EOCD metadata rather than relying on `ZipOutputStream`. They cover local/central name, method and CRC mismatches; truncated local and central records; multiple names aliasing one local header; and a small archive using ZIP64 end records. The validator now checks local/central names, flags, methods, CRCs and sizes (including local ZIP64 size fields), duplicate local-header offsets and payload overlap. These tests exercise the public validator boundary and do not imply exhaustive ZIP-format coverage.
+The malformed-archive fixtures directly construct local file headers, central-directory records and EOCD metadata rather than relying on `ZipOutputStream`. They cover local/central name, method and CRC mismatches; truncated local and central records; and multiple names aliasing one local header. A separate standards-compliant small archive is emitted with Apache Commons Compress in forced ZIP64 mode to verify ZIP64 end-record handling. The validator now checks local/central names, flags, methods, CRCs and sizes (including local ZIP64 size fields), duplicate local-header offsets and payload overlap. These tests exercise the public validator boundary and do not imply exhaustive ZIP-format coverage.
 
 Still required before production reliance:
 
