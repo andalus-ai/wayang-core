@@ -14,6 +14,9 @@ import java.util.zip.CRC32;
 import org.apache.commons.compress.archivers.zip.Zip64Mode;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.compress.archivers.zip.Zip64Mode;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -204,6 +207,37 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void acceptsZip64DataDescriptorWhenMetadataMatchesCentralDirectory() throws Exception {
+        var result = validate(zip64DataDescriptorArchive());
+        assertFalse(result.isValid());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "DATA_DESCRIPTOR_SIZE_MISMATCH"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "LOCAL_ZIP64_SIZES_INVALID"), result.diagnostics().toString());
+        assertFalse(hasCode(result, "LOCAL_CENTRAL_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsZip64DataDescriptorCrcMismatch() throws Exception {
+        byte[] archive = zip64DataDescriptorArchive();
+        int descriptor = findSignature(archive, 0x08074b50L);
+        archive[descriptor + 4] ^= 0x01;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsZip64DataDescriptorSizeMismatch() throws Exception {
+        byte[] archive = zip64DataDescriptorArchive();
+        int descriptor = findSignature(archive, 0x08074b50L);
+        archive[descriptor + 8] ^= 0x01;
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DATA_DESCRIPTOR_SIZE_MISMATCH"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
         byte[] zip64 = zip64Archive();
         var result = validate(zip64);
@@ -294,6 +328,19 @@ class PluginPackageRawZipConformanceTest {
         return output.toByteArray();
     }
 
+
+    private static byte[] zip64DataDescriptorArchive() throws Exception {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(output)) {
+            zip.setUseZip64(Zip64Mode.Always);
+            ZipArchiveEntry entry = new ZipArchiveEntry(INDEX);
+            zip.putArchiveEntry(entry);
+            zip.write(INDEX_BYTES);
+            zip.closeArchiveEntry();
+            zip.finish();
+        }
+        return output.toByteArray();
+    }
 
     private static byte[] zipWithDataDescriptor(boolean signature, long descriptorCrc,
                                                  long descriptorCompressedSize, long descriptorSize)
