@@ -154,9 +154,8 @@ public final class PluginPackageBuilder {
 
     private static String validatePath(String path) {
         String value = requireText(path, "path");
-        if (value.startsWith("/") || value.startsWith("\\\\") || value.contains("\\\\")
-                || value.contains(":") || value.contains("?") || value.contains("#")
-                || !Normalizer.isNormalized(value, Normalizer.Form.NFC)) {
+        if (value.startsWith("/") || value.startsWith("\\") || value.contains("\\")
+                || value.contains(":") || value.contains("?") || value.contains("#") || !Normalizer.isNormalized(value, Normalizer.Form.NFC)) {
             throw new IllegalArgumentException("Package path must be a canonical portable relative path: " + value);
         }
         for (String segment : value.split("/", -1)) {
