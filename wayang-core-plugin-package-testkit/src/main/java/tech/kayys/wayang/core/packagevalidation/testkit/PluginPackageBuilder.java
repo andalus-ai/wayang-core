@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
 import java.nio.file.StandardCopyOption;
 import java.text.Normalizer;
 import java.util.Map;
@@ -25,7 +26,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * writes a canonical package index and STORED ZIP entries in sorted path order.</p>
  */
 public final class PluginPackageBuilder {
-    private static final long CANONICAL_ZIP_TIME_MILLIS = 315532800000L;
+    private static final LocalDateTime CANONICAL_ZIP_TIME = LocalDateTime.of(1980, 1, 1, 0, 0);
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final String pluginId;
@@ -44,7 +45,7 @@ public final class PluginPackageBuilder {
         if (!pluginId.matches("[A-Za-z0-9][A-Za-z0-9._:-]*")) {
             throw new IllegalArgumentException("Plugin ID is not valid for a package index");
         }
-        if (!pluginVersion.matches("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?")) {
+        if (!pluginVersion.matches("(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?")) {
             throw new IllegalArgumentException("Plugin version must be semantic version syntax");
         }
         files.put(this.manifestPath, Objects.requireNonNull(manifestBytes, "manifestBytes").clone());
@@ -63,7 +64,12 @@ public final class PluginPackageBuilder {
         if (files.putIfAbsent(safePath, Objects.requireNonNull(content, "content").clone()) != null) {
             throw new IllegalArgumentException("Duplicate package file path: " + safePath);
         }
-        validateNoPrefixConflicts();
+        try {
+            validateNoPrefixConflicts();
+        } catch (IllegalArgumentException ex) {
+            files.remove(safePath);
+            throw ex;
+        }
         return this;
     }
 
@@ -123,7 +129,7 @@ public final class PluginPackageBuilder {
         CRC32 crc = new CRC32();
         crc.update(bytes);
         ZipEntry entry = new ZipEntry(name);
-        entry.setTime(CANONICAL_ZIP_TIME_MILLIS);
+        entry.setTimeLocal(CANONICAL_ZIP_TIME);
         entry.setMethod(ZipEntry.STORED);
         entry.setSize(bytes.length);
         entry.setCompressedSize(bytes.length);
