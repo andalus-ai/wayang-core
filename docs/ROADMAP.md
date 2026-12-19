@@ -50,7 +50,8 @@
 - [x] Publish an experimental publisher-facing conformance testkit and complete sample package; deterministic builder, host-validator assertions and sample digest checks are covered by Maven CI.
 - [x] Define the plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)).
 - [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks and embedded manifest validation with baseline package tests (experimental; signing, provenance, installation and activation remain out of scope).
-- [ ] Complete M1.17 ZIP64 unsigned-value boundaries: reject high-bit 64-bit EOCD counts, central-directory sizes/offsets and per-entry sizes/local-header offsets that exceed Java's non-negative `long` range; add raw archive mutation tests and document the representability boundary. Full Maven/schema CI pending.
+- [x] Complete M1.17 ZIP64 unsigned-value boundaries: reject high-bit 64-bit EOCD counts, central-directory sizes/offsets and per-entry sizes/local-header offsets that exceed Java's non-negative `long` range; raw archive mutation tests and documentation added; full Java 17 Maven/schema CI passed (PR #43; run #50483581078).
+- [ ] Complete M1.18 bounded-stream arithmetic hardening: use subtraction-based remaining-capacity checks for decompression counters and bounded index reads, fail closed on zero-progress file-channel reads, enforce index compression ratio for zero-compressed/non-empty data, and test configured index/manifest limits. Full Maven/schema CI pending.
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
