@@ -230,6 +230,7 @@ public final class PluginPackageValidator {
     private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries,
                                       List<PackageValidationDiagnostic> diagnostics) throws IOException {
         Set<Long> localOffsets = new HashSet<>();
+        Map<Long, Long> entryEndOffsets = new HashMap<>();
         List<ZipArchiveEntry> ordered = new ArrayList<>(entries);
         ordered.sort(java.util.Comparator.comparingLong(ZipArchiveEntry::getLocalHeaderOffset));
 
@@ -295,22 +296,40 @@ public final class PluginPackageValidator {
                 }
 
                 boolean hasDataDescriptor = (flags & 0x0008) != 0;
-                if (!hasDataDescriptor || localCrc != 0) {
+                long[] localSizes = resolveLocalSizes(channel, offset + 30L + nameLength,
+                        extraLength, localSize, localCompressedSize, entry.getName(), diagnostics);
+                if (!hasDataDescriptor) {
                     if (localCrc != entry.getCrc()) {
                         add(diagnostics, "LOCAL_CENTRAL_CRC_MISMATCH",
                                 "Local CRC differs from the central-directory CRC", entry.getName(), null);
                     }
-                }
-                if (!hasDataDescriptor || localCompressedSize != 0 || localSize != 0) {
-                    long[] localSizes = resolveLocalSizes(channel, offset + 30L + nameLength,
-                            extraLength, localSize, localCompressedSize, entry.getName(), diagnostics);
-                    if (localSizes != null) {
-                        if (localSizes[0] != entry.getSize() || localSizes[1] != entry.getCompressedSize()) {
-                            add(diagnostics, "LOCAL_CENTRAL_SIZE_MISMATCH",
-                                    "Local uncompressed or compressed size differs from central-directory metadata",
-                                    entry.getName(), null);
-                        }
+                    if (localSizes != null
+                            && (localSizes[0] != entry.getSize() || localSizes[1] != entry.getCompressedSize())) {
+                        add(diagnostics, "LOCAL_CENTRAL_SIZE_MISMATCH",
+                                "Local uncompressed or compressed size differs from central-directory metadata",
+                                entry.getName(), null);
                     }
+                    entryEndOffsets.put(offset, dataOffset + entry.getCompressedSize());
+                } else {
+                    if (localCrc != 0 && localCrc != entry.getCrc()) {
+                        add(diagnostics, "LOCAL_CENTRAL_CRC_MISMATCH",
+                                "Non-zero local CRC differs from the central-directory CRC", entry.getName(), null);
+                    }
+                    if (localSizes != null
+                            && ((localSizes[0] != 0 && localSizes[0] != entry.getSize())
+                            || (localSizes[1] != 0 && localSizes[1] != entry.getCompressedSize()))) {
+                        add(diagnostics, "LOCAL_CENTRAL_SIZE_MISMATCH",
+                                "Non-zero local sizes differ from central-directory metadata",
+                                entry.getName(), null);
+                    }
+                    boolean zip64Descriptor = localSize == 0xffffffffL
+                            || localCompressedSize == 0xffffffffL
+                            || entry.getSize() > 0xffffffffL
+                            || entry.getCompressedSize() > 0xffffffffL;
+                    long descriptorOffset = dataOffset + entry.getCompressedSize();
+                    long descriptorEnd = validateDataDescriptor(channel, descriptorOffset, entry,
+                            zip64Descriptor, diagnostics);
+                    entryEndOffsets.put(offset, descriptorEnd >= 0 ? descriptorEnd : channel.size());
                 }
             }
         }
@@ -318,12 +337,61 @@ public final class PluginPackageValidator {
         for (int i = 0; i + 1 < ordered.size(); i++) {
             ZipArchiveEntry current = ordered.get(i);
             ZipArchiveEntry next = ordered.get(i + 1);
-            long dataEnd = current.getDataOffset() + current.getCompressedSize();
-            if (dataEnd > next.getLocalHeaderOffset()) {
+            long entryEnd = entryEndOffsets.getOrDefault(current.getLocalHeaderOffset(),
+                    current.getDataOffset() + current.getCompressedSize());
+            if (entryEnd > next.getLocalHeaderOffset()) {
                 add(diagnostics, "LOCAL_ENTRY_OVERLAP",
-                        "A ZIP entry payload overlaps the next local file header", current.getName(), null);
+                        "A ZIP entry payload or data descriptor overlaps the next local file header",
+                        current.getName(), null);
             }
         }
+    }
+
+    private long validateDataDescriptor(FileChannel channel, long offset, ZipArchiveEntry entry,
+                                        boolean zip64, List<PackageValidationDiagnostic> diagnostics)
+            throws IOException {
+        if (offset < 0 || offset > channel.size() - 4) {
+            add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                    "ZIP data descriptor is missing or truncated", entry.getName(), null);
+            return -1;
+        }
+        ByteBuffer first = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+        readFully(channel, first, offset);
+        first.flip();
+        long firstValue = Integer.toUnsignedLong(first.getInt());
+        boolean hasSignature = firstValue == 0x08074b50L;
+        long descriptorOffset = offset + (hasSignature ? 4 : 0);
+        int sizeWidth = zip64 ? 8 : 4;
+        long descriptorBytes = 4L + (2L * sizeWidth);
+        if (descriptorOffset > channel.size() - descriptorBytes) {
+            add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                    "ZIP data descriptor is missing or truncated", entry.getName(), null);
+            return -1;
+        }
+
+        ByteBuffer descriptor = ByteBuffer.allocate((int) descriptorBytes).order(ByteOrder.LITTLE_ENDIAN);
+        readFully(channel, descriptor, descriptorOffset);
+        descriptor.flip();
+        long descriptorCrc = Integer.toUnsignedLong(descriptor.getInt());
+        long descriptorCompressedSize = zip64 ? descriptor.getLong()
+                : Integer.toUnsignedLong(descriptor.getInt());
+        long descriptorSize = zip64 ? descriptor.getLong()
+                : Integer.toUnsignedLong(descriptor.getInt());
+
+        if (descriptorCompressedSize < 0 || descriptorSize < 0) {
+            add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                    "ZIP data descriptor contains an out-of-range ZIP64 size", entry.getName(), null);
+            return -1;
+        }
+        if (descriptorCrc != entry.getCrc()) {
+            add(diagnostics, "DATA_DESCRIPTOR_CRC_MISMATCH",
+                    "Data descriptor CRC differs from central-directory metadata", entry.getName(), null);
+        }
+        if (descriptorCompressedSize != entry.getCompressedSize() || descriptorSize != entry.getSize()) {
+            add(diagnostics, "DATA_DESCRIPTOR_SIZE_MISMATCH",
+                    "Data descriptor sizes differ from central-directory metadata", entry.getName(), null);
+        }
+        return descriptorOffset + descriptorBytes;
     }
 
     private long[] resolveLocalSizes(FileChannel channel, long extraOffset, int extraLength,
