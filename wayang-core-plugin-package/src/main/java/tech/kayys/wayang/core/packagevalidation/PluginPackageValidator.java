@@ -524,6 +524,53 @@ public final class PluginPackageValidator {
         }
     }
 
+    private long validateDataDescriptor(FileChannel channel, long offset, ZipArchiveEntry entry,
+                                        boolean zip64, List<PackageValidationDiagnostic> diagnostics)
+            throws IOException {
+        if (offset < 0 || offset > channel.size() - 4) {
+            add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                    "ZIP data descriptor is missing or truncated", entry.getName(), null);
+            return -1;
+        }
+        ByteBuffer first = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+        readFully(channel, first, offset);
+        first.flip();
+        long firstValue = Integer.toUnsignedLong(first.getInt());
+        boolean hasSignature = firstValue == 0x08074b50L;
+        long descriptorOffset = offset + (hasSignature ? 4 : 0);
+        int sizeWidth = zip64 ? 8 : 4;
+        long descriptorBytes = 4L + (2L * sizeWidth);
+        if (descriptorOffset > channel.size() - descriptorBytes) {
+            add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                    "ZIP data descriptor is missing or truncated", entry.getName(), null);
+            return -1;
+        }
+
+        ByteBuffer descriptor = ByteBuffer.allocate((int) descriptorBytes).order(ByteOrder.LITTLE_ENDIAN);
+        readFully(channel, descriptor, descriptorOffset);
+        descriptor.flip();
+        long descriptorCrc = Integer.toUnsignedLong(descriptor.getInt());
+        long descriptorCompressedSize = zip64 ? descriptor.getLong()
+                : Integer.toUnsignedLong(descriptor.getInt());
+        long descriptorSize = zip64 ? descriptor.getLong()
+                : Integer.toUnsignedLong(descriptor.getInt());
+
+        if (descriptorCompressedSize < 0 || descriptorSize < 0) {
+            add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                    "ZIP data descriptor contains an out-of-range ZIP64 size", entry.getName(), null);
+            return -1;
+        }
+        if (descriptorCrc != entry.getCrc()) {
+            add(diagnostics, "DATA_DESCRIPTOR_CRC_MISMATCH",
+                    "Data descriptor CRC differs from central-directory metadata", entry.getName(), null);
+        }
+        if (descriptorCompressedSize != entry.getCompressedSize() || descriptorSize != entry.getSize()) {
+            add(diagnostics, "DATA_DESCRIPTOR_SIZE_MISMATCH",
+                    "Data descriptor sizes differ from central-directory metadata", entry.getName(), null);
+        }
+        return descriptorOffset + descriptorBytes;
+    }
+
     private long[] resolveLocalSizes(FileChannel channel, long extraOffset, int extraLength,
                                      long uncompressed32, long compressed32, String entryName,
                                      List<PackageValidationDiagnostic> diagnostics) throws IOException {
