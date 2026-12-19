@@ -248,6 +248,31 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsDuplicateLocalZip64ExtraFields() throws Exception {
+        byte[] archive = zip64DataDescriptorArchive();
+        int extra = findLocalExtraField(archive, 0x0001);
+        int localHeader = findSignature(archive, 0x04034b50L);
+        int nameLength = readShort(archive, localHeader + 26);
+        int extraLength = readShort(archive, localHeader + 28);
+        int fieldLength = readShort(archive, extra + 2);
+        int fieldBytes = 4 + fieldLength;
+        int insertAt = extra + fieldBytes;
+        byte[] duplicated = new byte[archive.length + fieldBytes];
+        System.arraycopy(archive, 0, duplicated, 0, insertAt);
+        System.arraycopy(archive, extra, duplicated, insertAt, fieldBytes);
+        System.arraycopy(archive, insertAt, duplicated, insertAt + fieldBytes, archive.length - insertAt);
+        writeShortAt(duplicated, localHeader + 28, extraLength + fieldBytes);
+        int central = findSignature(duplicated, 0x02014b50L);
+        writeIntAt(duplicated, central + 42, readLong(duplicated, central + 42) + fieldBytes);
+        int endRecord = findSignature(duplicated, 0x06054b50L);
+        writeIntAt(duplicated, endRecord + 16, readLong(duplicated, endRecord + 16) + fieldBytes);
+        var result = validate(duplicated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_ZIP64_SIZES_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsMissingLocalZip64ExtraField() throws Exception {
         byte[] archive = zip64DataDescriptorArchive();
         int extra = findLocalExtraField(archive, 0x0001);
@@ -319,9 +344,19 @@ class PluginPackageRawZipConformanceTest {
         writeShortAt(archive, extra + 2, 8);
         var result = validate(archive);
         assertFalse(result.isValid());
-        assertTrue(hasCode(result, "ARCHIVE_INVALID")
-                || hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
-                || hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_INVALID"), result.diagnostics().toString());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsNegativeZip64CentralLocalHeaderOffset() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 4 + 16, Long.MIN_VALUE);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "CENTRAL_DIRECTORY_ENTRY_MISMATCH"), result.diagnostics().toString());
     }
 
     @Test
