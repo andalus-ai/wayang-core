@@ -11,6 +11,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
 
+import org.apache.commons.compress.archivers.zip.Zip64Mode;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -162,8 +165,7 @@ class PluginPackageRawZipConformanceTest {
 
     @Test
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
-        byte[] ordinary = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
-        byte[] zip64 = withZip64EndRecords(ordinary);
+        byte[] zip64 = zip64Archive();
         var result = validate(zip64);
         assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
         assertFalse(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
@@ -272,52 +274,17 @@ class PluginPackageRawZipConformanceTest {
         for (int i = 0; i < 4; i++) bytes[offset + i] = (byte) (value >>> (8 * i));
     }
 
-    private static byte[] withZip64EndRecords(byte[] ordinary) throws Exception {
-        int eocdOffset = findSignature(ordinary, 0x06054b50L);
-        int centralOffset = (int) readUnsignedInt(ordinary, eocdOffset + 16);
-        int centralSize = (int) readUnsignedInt(ordinary, eocdOffset + 12);
-        int entries = readShort(ordinary, eocdOffset + 10);
-
+    private static byte[] zip64Archive() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
-        output.write(ordinary, 0, eocdOffset);
-        long zip64Offset = output.size();
-
-        writeInt(output, 0x06064b50L);
-        writeInt(output, 44);
-        writeShort(output, 45);
-        writeShort(output, 45);
-        writeInt(output, 0);
-        writeInt(output, 0);
-        writeLong(output, entries);
-        writeLong(output, entries);
-        writeLong(output, centralSize);
-        writeLong(output, centralOffset);
-
-        writeInt(output, 0x07064b50L);
-        writeInt(output, 0);
-        writeLong(output, zip64Offset);
-        writeInt(output, 1);
-
-        writeInt(output, 0x06054b50L);
-        writeShort(output, 0);
-        writeShort(output, 0);
-        writeShort(output, 0xffff);
-        writeShort(output, 0xffff);
-        writeInt(output, 0xffffffffL);
-        writeInt(output, 0xffffffffL);
-        writeShort(output, 0);
+        try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(output)) {
+            zip.setUseZip64(Zip64Mode.Always);
+            ZipArchiveEntry entry = new ZipArchiveEntry(INDEX);
+            zip.putArchiveEntry(entry);
+            zip.write(INDEX_BYTES);
+            zip.closeArchiveEntry();
+            zip.finish();
+        }
         return output.toByteArray();
-    }
-
-    private static long readUnsignedInt(byte[] bytes, int offset) {
-        return Integer.toUnsignedLong((bytes[offset] & 0xff)
-                | ((bytes[offset + 1] & 0xff) << 8)
-                | ((bytes[offset + 2] & 0xff) << 16)
-                | ((bytes[offset + 3] & 0xff) << 24));
-    }
-
-    private static void writeLong(ByteArrayOutputStream output, long value) {
-        for (int i = 0; i < 8; i++) output.write((int) (value >>> (8 * i)) & 0xff);
     }
 
     private static void writeShort(ByteArrayOutputStream output, int value) {
