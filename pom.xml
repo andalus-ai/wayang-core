@@ -12,6 +12,7 @@
     <module>wayang-core-model</module>
     <module>wayang-core-plugin-manifest</module>
     <module>wayang-core-plugin-package</module>
+    <module>wayang-core-plugin-package-testkit</module>
     <module>wayang-worker-process</module>
   </modules>
   <properties>
