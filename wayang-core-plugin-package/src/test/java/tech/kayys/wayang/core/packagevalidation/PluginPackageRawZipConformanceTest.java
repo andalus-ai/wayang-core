@@ -168,6 +168,7 @@ class PluginPackageRawZipConformanceTest {
         byte[] data = INDEX_BYTES;
         long crc = crc(data);
         var result = validate(zipWithDataDescriptor(true, crc, data.length, data.length));
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
@@ -179,6 +180,7 @@ class PluginPackageRawZipConformanceTest {
         byte[] data = INDEX_BYTES;
         long crc = crc(data);
         var result = validate(zipWithDataDescriptor(false, crc, data.length, data.length));
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
@@ -206,6 +208,7 @@ class PluginPackageRawZipConformanceTest {
     @Test
     void acceptsZip64DataDescriptorWhenMetadataMatchesCentralDirectory() throws Exception {
         var result = validate(zip64DataDescriptorArchive());
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
@@ -255,9 +258,77 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsTrailingBytesAfterEndOfCentralDirectory() throws Exception {
+        byte[] complete = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        byte[] trailing = java.util.Arrays.copyOf(complete, complete.length + 1);
+        trailing[trailing.length - 1] = 0x55;
+        var result = validate(trailing);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsArchivePreamble() throws Exception {
+        byte[] complete = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        byte[] prefixed = new byte[complete.length + 4];
+        prefixed[0] = 'S';
+        prefixed[1] = 'F';
+        prefixed[2] = 'X';
+        prefixed[3] = '!';
+        System.arraycopy(complete, 0, prefixed, 4, complete.length);
+        var result = validate(prefixed);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID")
+                || hasCode(result, "ARCHIVE_PREAMBLE_UNSUPPORTED")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsTruncatedDataDescriptorAtCentralDirectoryBoundary() throws Exception {
+        byte[] complete = zipWithDataDescriptor(true, crc(INDEX_BYTES), INDEX_BYTES.length, INDEX_BYTES.length);
+        int centralOffset = findSignature(complete, 0x02014b50L);
+        byte[] truncated = new byte[complete.length - 4];
+        System.arraycopy(complete, 0, truncated, 0, centralOffset - 4);
+        System.arraycopy(complete, centralOffset, truncated, centralOffset - 4,
+                complete.length - centralOffset);
+        int endRecord = findSignature(truncated, 0x06054b50L);
+        writeIntAt(truncated, endRecord + 16, centralOffset - 4L);
+
+        var result = validate(truncated);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsZip64CentralDirectoryOffsetMismatch() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        long centralOffset = readLong(archive, zip64End + 48);
+        writeLongAt(archive, zip64End + 48, centralOffset + 1);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsMalformedCentralZip64ExtraField() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeShortAt(archive, extra + 2, 8);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_INVALID")
+                || hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
         byte[] zip64 = zip64Archive();
         var result = validate(zip64);
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
         assertFalse(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
     }
@@ -266,6 +337,23 @@ class PluginPackageRawZipConformanceTest {
         Path archive = Files.createTempFile(temporaryDirectory, "raw-zip-", ".zip");
         Files.write(archive, bytes);
         return new PluginPackageValidator().validate(archive);
+    }
+
+    private static void assertArchiveStructureValid(PackageValidationResult result) {
+        String[] structuralErrors = {
+                "ARCHIVE_END_RECORD_INVALID",
+                "ARCHIVE_ZIP64_END_RECORD_INVALID",
+                "ARCHIVE_CENTRAL_DIRECTORY_INVALID",
+                "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID",
+                "ARCHIVE_ENTRY_COUNT_MISMATCH",
+                "ARCHIVE_MULTIDISK_UNSUPPORTED",
+                "ARCHIVE_PREAMBLE_UNSUPPORTED",
+                "LOCAL_HEADER_INVALID",
+                "LOCAL_ENTRY_OVERLAP"
+        };
+        for (String code : structuralErrors) {
+            assertFalse(hasCode(result, code), result.diagnostics().toString());
+        }
     }
 
     private static boolean hasCode(PackageValidationResult result, String code) {
@@ -345,6 +433,32 @@ class PluginPackageRawZipConformanceTest {
         return output.toByteArray();
     }
 
+
+    private static int findCentralExtraField(byte[] archive, int expectedId) {
+        int central = findSignature(archive, 0x02014b50L);
+        int nameLength = readShort(archive, central + 28);
+        int extraLength = readShort(archive, central + 30);
+        int offset = central + 46 + nameLength;
+        int end = offset + extraLength;
+        while (offset + 4 <= end) {
+            int id = readShort(archive, offset);
+            int length = readShort(archive, offset + 2);
+            if (id == expectedId) return offset;
+            if (length > end - offset - 4) break;
+            offset += 4 + length;
+        }
+        throw new IllegalArgumentException("ZIP central extra field not found: " + expectedId);
+    }
+
+    private static long readLong(byte[] archive, int offset) {
+        long value = 0;
+        for (int i = 0; i < 8; i++) value |= (long) (archive[offset + i] & 0xff) << (8 * i);
+        return value;
+    }
+
+    private static void writeLongAt(byte[] archive, int offset, long value) {
+        for (int i = 0; i < 8; i++) archive[offset + i] = (byte) (value >>> (8 * i));
+    }
 
     private static int findLocalExtraField(byte[] archive, int expectedId) {
         int nameLength = readShort(archive, 26);

@@ -128,7 +128,19 @@ public final class PluginPackageValidator {
                     add(diagnostics, "UNSUPPORTED_COMPRESSION_METHOD", "Only STORED and DEFLATED ZIP entries are supported", name, null);
                 }
             }
-            validateLocalHeaders(archive, entries, diagnostics);
+            long centralDirectoryStart = inspectCentralDirectory(archive, entries.size(), diagnostics);
+            if (centralDirectoryStart < 0 || hasErrors(diagnostics)) {
+                return new PackageValidationResult(null, diagnostics);
+            }
+            if (!entries.isEmpty()) {
+                long firstLocalHeader = entries.stream().mapToLong(ZipArchiveEntry::getLocalHeaderOffset).min().orElse(-1L);
+                if (firstLocalHeader != 0) {
+                    add(diagnostics, "ARCHIVE_PREAMBLE_UNSUPPORTED",
+                            "Plugin package archives must not contain a preamble before the first local file header",
+                            null, null);
+                }
+            }
+            validateLocalHeaders(archive, entries, centralDirectoryStart, diagnostics);
             if (hasErrors(diagnostics)) return new PackageValidationResult(null, diagnostics);
 
             ZipArchiveEntry indexEntry = byName.get(INDEX_PATH);
@@ -227,7 +239,164 @@ public final class PluginPackageValidator {
      * Commons Compress resolves local data offsets, but package validation also
      * requires the local and central names, flags, methods, CRCs and sizes to agree.
      */
-    private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries,
+    private long inspectCentralDirectory(Path archive, int actualEntryCount,
+                                          List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
+            long archiveSize = channel.size();
+            if (archiveSize < 22) {
+                add(diagnostics, "ARCHIVE_END_RECORD_INVALID",
+                        "ZIP archive is too short to contain an end-of-central-directory record", null, null);
+                return -1;
+            }
+
+            long minimumOffset = Math.max(0, archiveSize - 22L - 0xffffL);
+            long endRecordOffset = -1;
+            ByteBuffer signature = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+            ByteBuffer endRecord = ByteBuffer.allocate(22).order(ByteOrder.LITTLE_ENDIAN);
+            for (long offset = archiveSize - 22; offset >= minimumOffset; offset--) {
+                signature.clear();
+                readFully(channel, signature, offset);
+                signature.flip();
+                if (Integer.toUnsignedLong(signature.getInt()) != 0x06054b50L) continue;
+
+                endRecord.clear();
+                readFully(channel, endRecord, offset);
+                endRecord.flip();
+                endRecord.position(20);
+                int commentLength = Short.toUnsignedInt(endRecord.getShort());
+                if (offset + 22L + commentLength == archiveSize) {
+                    endRecordOffset = offset;
+                    break;
+                }
+            }
+            if (endRecordOffset < 0) {
+                add(diagnostics, "ARCHIVE_END_RECORD_INVALID",
+                        "ZIP end-of-central-directory record is missing or trailing bytes follow it", null, null);
+                return -1;
+            }
+
+            endRecord.clear();
+            readFully(channel, endRecord, endRecordOffset);
+            endRecord.flip();
+            endRecord.position(4);
+            int diskNumber = Short.toUnsignedInt(endRecord.getShort());
+            int centralDirectoryDisk = Short.toUnsignedInt(endRecord.getShort());
+            long entriesOnDisk32 = Short.toUnsignedInt(endRecord.getShort());
+            long entriesTotal32 = Short.toUnsignedInt(endRecord.getShort());
+            long centralSize32 = Integer.toUnsignedLong(endRecord.getInt());
+            long centralOffset32 = Integer.toUnsignedLong(endRecord.getInt());
+
+            if (diskNumber != 0 || centralDirectoryDisk != 0) {
+                add(diagnostics, "ARCHIVE_MULTIDISK_UNSUPPORTED",
+                        "Multi-disk ZIP archives are not supported", null, null);
+                return -1;
+            }
+
+            long locatorOffset = endRecordOffset - 20;
+            boolean hasZip64Locator = locatorOffset >= 0
+                    && readUnsignedInt(channel, locatorOffset) == 0x07064b50L;
+            boolean zip64Required = entriesOnDisk32 == 0xffffL || entriesTotal32 == 0xffffL
+                    || centralSize32 == 0xffffffffL || centralOffset32 == 0xffffffffL;
+            long entriesOnDisk;
+            long entriesTotal;
+            long centralSize;
+            long centralOffset;
+            long centralEnd;
+
+            if (hasZip64Locator) {
+                ByteBuffer locator = ByteBuffer.allocate(20).order(ByteOrder.LITTLE_ENDIAN);
+                readFully(channel, locator, locatorOffset);
+                locator.flip();
+                locator.getInt(); // locator signature
+                long locatorDisk = Integer.toUnsignedLong(locator.getInt());
+                long zip64EndRecordOffset = locator.getLong();
+                long totalDisks = Integer.toUnsignedLong(locator.getInt());
+                if (locatorDisk != 0 || totalDisks != 1 || zip64EndRecordOffset < 0
+                        || zip64EndRecordOffset > locatorOffset - 56) {
+                    add(diagnostics, "ARCHIVE_ZIP64_END_RECORD_INVALID",
+                            "ZIP64 end-record locator contains invalid disk or offset metadata", null, null);
+                    return -1;
+                }
+
+                ByteBuffer zip64 = ByteBuffer.allocate(56).order(ByteOrder.LITTLE_ENDIAN);
+                readFully(channel, zip64, zip64EndRecordOffset);
+                zip64.flip();
+                long zip64Signature = Integer.toUnsignedLong(zip64.getInt());
+                long zip64RecordSize = zip64.getLong();
+                zip64.getShort(); // version made by
+                int versionNeeded = Short.toUnsignedInt(zip64.getShort());
+                long zip64Disk = Integer.toUnsignedLong(zip64.getInt());
+                long zip64CentralDisk = Integer.toUnsignedLong(zip64.getInt());
+                entriesOnDisk = zip64.getLong();
+                entriesTotal = zip64.getLong();
+                centralSize = zip64.getLong();
+                centralOffset = zip64.getLong();
+                long zip64End;
+                try {
+                    zip64End = Math.addExact(Math.addExact(zip64EndRecordOffset, 12L), zip64RecordSize);
+                } catch (ArithmeticException ex) {
+                    zip64End = -1;
+                }
+                if (zip64Signature != 0x06064b50L || zip64RecordSize < 44
+                        || zip64End != locatorOffset || versionNeeded < 45
+                        || zip64Disk != 0 || zip64CentralDisk != 0
+                        || entriesOnDisk < 0 || entriesTotal < 0
+                        || centralSize < 0 || centralOffset < 0 || entriesOnDisk != entriesTotal) {
+                    add(diagnostics, "ARCHIVE_ZIP64_END_RECORD_INVALID",
+                            "ZIP64 end-of-central-directory record is malformed or inconsistent", null, null);
+                    return -1;
+                }
+                if ((entriesOnDisk32 != 0xffffL && entriesOnDisk32 != entriesOnDisk)
+                        || (entriesTotal32 != 0xffffL && entriesTotal32 != entriesTotal)
+                        || (centralSize32 != 0xffffffffL && centralSize32 != centralSize)
+                        || (centralOffset32 != 0xffffffffL && centralOffset32 != centralOffset)) {
+                    add(diagnostics, "ARCHIVE_ZIP64_END_RECORD_INVALID",
+                            "Classic and ZIP64 end-record values disagree", null, null);
+                    return -1;
+                }
+                centralEnd = zip64EndRecordOffset;
+            } else {
+                if (zip64Required) {
+                    add(diagnostics, "ARCHIVE_ZIP64_END_RECORD_INVALID",
+                            "ZIP64 sentinel values require a ZIP64 end-record locator", null, null);
+                    return -1;
+                }
+                entriesOnDisk = entriesOnDisk32;
+                entriesTotal = entriesTotal32;
+                centralSize = centralSize32;
+                centralOffset = centralOffset32;
+                centralEnd = endRecordOffset;
+                if (entriesOnDisk != entriesTotal) {
+                    add(diagnostics, "ARCHIVE_ENTRY_COUNT_MISMATCH",
+                            "End record reports inconsistent per-disk and total entry counts", null, null);
+                    return -1;
+                }
+            }
+
+            if (entriesTotal != actualEntryCount || centralSize < 0 || centralOffset < 0
+                    || centralSize > centralEnd) {
+                add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_INVALID",
+                        "Central-directory size, offset or entry count is inconsistent", null, null);
+                return -1;
+            }
+            long centralStart = centralEnd - centralSize;
+            if (centralOffset != centralStart) {
+                add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID",
+                        "Central-directory offset does not match its physical archive position", null, null);
+                return -1;
+            }
+            return centralStart;
+        }
+    }
+
+    private static long readUnsignedInt(FileChannel channel, long offset) throws IOException {
+        ByteBuffer value = ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN);
+        readFully(channel, value, offset);
+        value.flip();
+        return Integer.toUnsignedLong(value.getInt());
+    }
+
+    private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries, long centralDirectoryStart,
                                       List<PackageValidationDiagnostic> diagnostics) throws IOException {
         Set<Long> localOffsets = new HashSet<>();
         Map<Long, Long> entryEndOffsets = new HashMap<>();
@@ -243,9 +412,9 @@ public final class PluginPackageValidator {
                             entry.getName(), null);
                     continue;
                 }
-                if (offset < 0 || offset > channel.size() - 30) {
+                if (offset < 0 || offset > centralDirectoryStart - 30) {
                     add(diagnostics, "LOCAL_HEADER_INVALID",
-                            "Local file header is outside the archive bounds", entry.getName(), null);
+                            "Local file header is outside the local-entry region", entry.getName(), null);
                     continue;
                 }
 
@@ -270,11 +439,11 @@ public final class PluginPackageValidator {
                 }
                 long variableLength = (long) nameLength + extraLength;
                 long dataOffset = offset + 30L + variableLength;
-                if (dataOffset < offset || dataOffset > channel.size()
+                if (dataOffset < offset || dataOffset > centralDirectoryStart
                         || entry.getCompressedSize() < 0
-                        || entry.getCompressedSize() > channel.size() - dataOffset) {
+                        || entry.getCompressedSize() > centralDirectoryStart - dataOffset) {
                     add(diagnostics, "LOCAL_HEADER_INVALID",
-                            "Local file header name, extra data or payload exceeds archive bounds",
+                            "Local file header name, extra data or payload exceeds the local-entry region",
                             entry.getName(), null);
                     continue;
                 }
@@ -309,7 +478,8 @@ public final class PluginPackageValidator {
                                 "Local uncompressed or compressed size differs from central-directory metadata",
                                 entry.getName(), null);
                     }
-                    entryEndOffsets.put(offset, dataOffset + entry.getCompressedSize());
+                    long dataEnd = dataOffset + entry.getCompressedSize();
+                    entryEndOffsets.put(offset, dataEnd);
                 } else {
                     if (localCrc != 0 && localCrc != entry.getCrc()) {
                         add(diagnostics, "LOCAL_CENTRAL_CRC_MISMATCH",
@@ -329,19 +499,26 @@ public final class PluginPackageValidator {
                     long descriptorOffset = dataOffset + entry.getCompressedSize();
                     long descriptorEnd = validateDataDescriptor(channel, descriptorOffset, entry,
                             zip64Descriptor, diagnostics);
-                    entryEndOffsets.put(offset, descriptorEnd >= 0 ? descriptorEnd : channel.size());
+                    if (descriptorEnd > centralDirectoryStart) {
+                        add(diagnostics, "DATA_DESCRIPTOR_INVALID",
+                                "Data descriptor extends into the central directory", entry.getName(), null);
+                        descriptorEnd = centralDirectoryStart;
+                    }
+                    entryEndOffsets.put(offset, descriptorEnd >= 0 ? descriptorEnd : centralDirectoryStart);
                 }
             }
         }
 
-        for (int i = 0; i + 1 < ordered.size(); i++) {
+        for (int i = 0; i < ordered.size(); i++) {
             ZipArchiveEntry current = ordered.get(i);
-            ZipArchiveEntry next = ordered.get(i + 1);
+            long nextLocalHeader = i + 1 < ordered.size()
+                    ? ordered.get(i + 1).getLocalHeaderOffset()
+                    : centralDirectoryStart;
             long entryEnd = entryEndOffsets.getOrDefault(current.getLocalHeaderOffset(),
                     current.getDataOffset() + current.getCompressedSize());
-            if (entryEnd > next.getLocalHeaderOffset()) {
+            if (entryEnd > nextLocalHeader) {
                 add(diagnostics, "LOCAL_ENTRY_OVERLAP",
-                        "A ZIP entry payload or data descriptor overlaps the next local file header",
+                        "A ZIP entry payload or data descriptor overlaps the next local file header or central directory",
                         current.getName(), null);
             }
         }
