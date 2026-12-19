@@ -180,4 +180,4 @@ Path archive = PluginPackageBuilder
 PluginPackageTestkit.assertValid(archive);
 ```
 
-The artifact remains experimental until its Maven reactor and schema CI pass and downstream publisher integration is characterized.
+The artifact remains experimental: its Maven reactor and schema CI passed for the implementation commit, while downstream publisher integration and consumer compatibility are not yet characterized.
