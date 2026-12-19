@@ -456,7 +456,10 @@ class PluginPackageRawZipConformanceTest {
         int firstExtraLength = readShort(original, firstCentral + 30);
         int firstCommentLength = readShort(original, firstCentral + 32);
         int secondCentral = firstCentral + 46 + firstNameLength + firstExtraLength + firstCommentLength;
-        long secondLocalOffset = Integer.toUnsignedLong(readInt(original, secondCentral + 42));
+        long secondLocalOffset = (original[secondCentral + 42] & 0xffL)
+                | ((original[secondCentral + 43] & 0xffL) << 8)
+                | ((original[secondCentral + 44] & 0xffL) << 16)
+                | ((original[secondCentral + 45] & 0xffL) << 24);
         byte[] archive = new byte[original.length + 2];
         System.arraycopy(original, 0, archive, 0, (int) secondLocalOffset);
         archive[(int) secondLocalOffset] = 0x55;
