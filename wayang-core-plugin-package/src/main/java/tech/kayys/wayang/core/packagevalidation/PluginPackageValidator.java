@@ -721,36 +721,54 @@ public final class PluginPackageValidator {
         long compressed = compressed32;
         boolean needsUncompressed64 = uncompressed32 == 0xffffffffL;
         boolean needsCompressed64 = compressed32 == 0xffffffffL;
-        if (!needsUncompressed64 && !needsCompressed64) {
-            return new long[] { uncompressed, compressed };
-        }
-
         ByteBuffer extra = ByteBuffer.allocate(extraLength).order(ByteOrder.LITTLE_ENDIAN);
         if (extraLength > 0) readFully(channel, extra, extraOffset);
         extra.flip();
-        while (extra.remaining() >= 4) {
+
+        boolean zip64Seen = false;
+        boolean malformed = false;
+        while (extra.hasRemaining()) {
+            if (extra.remaining() < 4) {
+                malformed = true;
+                break;
+            }
             int id = Short.toUnsignedInt(extra.getShort());
             int length = Short.toUnsignedInt(extra.getShort());
-            if (length > extra.remaining()) break;
-            int end = extra.position() + length;
+            if (length > extra.remaining()) {
+                malformed = true;
+                break;
+            }
+            int fieldEnd = extra.position() + length;
             if (id == 0x0001) {
+                if (zip64Seen) {
+                    malformed = true;
+                    break;
+                }
+                zip64Seen = true;
                 if (needsUncompressed64) {
-                    if (extra.position() + 8 > end) break;
+                    if (extra.position() + 8 > fieldEnd) { malformed = true; break; }
                     uncompressed = extra.getLong();
-                    if (uncompressed < 0) break;
                 }
                 if (needsCompressed64) {
-                    if (extra.position() + 8 > end) break;
+                    if (extra.position() + 8 > fieldEnd) { malformed = true; break; }
                     compressed = extra.getLong();
-                    if (compressed < 0) break;
                 }
-                return new long[] { uncompressed, compressed };
+                if (extra.position() != fieldEnd) {
+                    malformed = true;
+                    break;
+                }
             }
-            extra.position(end);
+            extra.position(fieldEnd);
         }
-        add(diagnostics, "LOCAL_ZIP64_SIZES_INVALID",
-                "Local ZIP64 size metadata is missing or malformed", entryName, null);
-        return null;
+
+        if ((needsUncompressed64 || needsCompressed64) && !zip64Seen) malformed = true;
+        if (malformed || uncompressed < 0 || compressed < 0) {
+            add(diagnostics, "LOCAL_ZIP64_SIZES_INVALID",
+                    "Local ZIP64 size metadata is missing, duplicated, malformed or out of range",
+                    entryName, null);
+            return null;
+        }
+        return new long[] { uncompressed, compressed };
     }
 
     private static void readFully(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
