@@ -64,7 +64,7 @@ All archive entry names are UTF-8 encoded portable relative paths using `/` as t
 
 Do not silently rewrite an unsafe path into a safe one. Reject it so that producer and consumer cannot interpret the same archive differently.
 
-The validator MUST cross-check local file headers against central-directory metadata, including signature, name bytes, flags, compression method, CRC and sizes (including local ZIP64 size fields). Distinct entries MUST NOT alias the same local-header offset, and entry payload ranges MUST NOT overlap another local header. The validator MUST NOT extract archive entries to a destination directory. It streams each entry for size, CRC and digest verification. If a later host needs extraction, it must implement a separate safe materialization boundary with its own containment and filesystem race protections.
+The validator MUST cross-check local file headers against central-directory metadata, including signature, name bytes, flags, compression method, CRC and sizes (including local ZIP64 size fields). When general-purpose bit 3 is set, the data descriptor (with or without its optional signature) MUST also be checked against central-directory CRC and sizes, using 64-bit size fields for ZIP64 descriptors. Distinct entries MUST NOT alias the same local-header offset, and entry payload plus data-descriptor ranges MUST NOT overlap another local header. The validator MUST NOT extract archive entries to a destination directory. It streams each entry for size, CRC and digest verification. If a later host needs extraction, it must implement a separate safe materialization boundary with its own containment and filesystem race protections.
 
 ## 5. Resource limits
 
@@ -149,11 +149,11 @@ Byte-crafted ZIP tests now additionally cover:
 - a truncated end-of-central-directory record;
 - CRC corruption in the package-index entry.
 
-The malformed-archive fixtures directly construct local file headers, central-directory records and EOCD metadata rather than relying on `ZipOutputStream`. They cover local/central name, method and CRC mismatches; truncated local and central records; and multiple names aliasing one local header. A separate standards-compliant small archive is emitted with Apache Commons Compress in forced ZIP64 mode to verify ZIP64 end-record handling. The validator now checks local/central names, flags, methods, CRCs and sizes (including local ZIP64 size fields), duplicate local-header offsets and payload overlap. These tests exercise the public validator boundary and do not imply exhaustive ZIP-format coverage.
+The malformed-archive fixtures directly construct local file headers, central-directory records and EOCD metadata rather than relying on `ZipOutputStream`. They cover local/central name, method and CRC mismatches; truncated local and central records; multiple names aliasing one local header; and signed/unsigned 32-bit data descriptors with CRC and size mismatch cases. Apache Commons Compress generates standards-compliant ZIP64 end-record and ZIP64 data-descriptor archives. Additional mutations verify ZIP64 descriptor CRC/size mismatch handling and rejection of missing or truncated local ZIP64 size extra fields. The validator checks local/central names, flags, methods, CRCs and sizes, descriptor metadata, duplicate local-header offsets and payload/descriptor overlap. These tests exercise the public validator boundary and do not imply exhaustive ZIP-format coverage.
 
 Still required before production reliance:
 
-1. Add byte-crafted ZIP64 entry-size/offset boundary fixtures, malformed ZIP64 extra-field cases, data-descriptor mismatch cases, and additional overlap/preamble/trailing-data cases. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
+1. Add ZIP64 central-directory size/offset boundary fixtures, malformed central ZIP64 extra-field cases, descriptor truncation/overlap cases, and additional preamble/trailing-data cases. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
 2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
 
