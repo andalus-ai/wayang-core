@@ -11,6 +11,7 @@ public record ComponentKind(String value) {
         value = value.trim();
         if (!FORMAT.matcher(value).matches()) throw new IllegalArgumentException("Invalid component kind: " + value);
     }
+    public static ComponentKind of(String value) { return new ComponentKind(value); }
     public static final ComponentKind ACTION = new ComponentKind("action");
     public static final ComponentKind TRIGGER = new ComponentKind("trigger");
     public static final ComponentKind CONDITION = new ComponentKind("condition");

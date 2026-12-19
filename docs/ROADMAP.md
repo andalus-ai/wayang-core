@@ -37,15 +37,23 @@
 - [ ] Extract a minimal plugin author API.
 - [ ] Separate author API from host-specific discovery SPI.
 - [ ] Define contribution inventory and lifecycle capability declarations.
-- [ ] Provide a sample plugin and conformance tests.
+- [x] Define an experimental typed contribution inventory and plugin manifest v2 schema ([ADR-0006](adr/ADR-0006-typed-plugin-contribution-inventory.md)); package profile is derived from Studio/runtime contribution surfaces.
+- [ ] Define lifecycle capability declarations and kind-specific contracts; the current inventory is descriptive metadata only.
+- [x] Add a separate manifest parsing module for v1/v2; preserve v1 component references without fabricating v2 contribution semantics and adapt v2 declarations into the immutable Core inventory (experimental).
+- [x] Validate v1/v2 manifests against bundled Draft 2020-12 schemas before parsing; keep bundled schema snapshots synchronized with canonical repository schemas in CI.
+- [x] Add baseline and adversarial package conformance tests for duplicate JSON keys, non-NFC paths, path-prefix conflicts, undeclared entries, decompression limits, compression-ratio limits, deterministic diagnostics, duplicate ZIP central-directory names, Unix symlink metadata, encrypted entries, unsupported methods, truncated EOCD, local and central-directory records; local/central name, method, flags, CRC and size mismatches; duplicate local-header offsets; ZIP64 EOCD and data-descriptor handling; malformed local and central ZIP64 extras; central-directory offset mismatch; descriptor truncation at the central-directory boundary; preamble/trailing-data rejection; and CRC corruption.
+- [ ] Verify the stricter M1.12 EOCD/ZIP64 physical-offset and central-directory-boundary checks on the current full Maven/schema CI head before treating the archive-profile hardening as complete.
+- [x] Publish an experimental publisher-facing conformance testkit and complete sample package; deterministic builder, host-validator assertions and sample digest checks are covered by Maven CI.
+- [x] Define the plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)).
+- [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks and embedded manifest validation with baseline package tests (experimental; signing, provenance, installation and activation remain out of scope).
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
-- [ ] Move canonical runtime management protocol source into Core.
-- [ ] Cover enrollment, registration, heartbeat, inventory, typed commands and acknowledgements.
-- [ ] Define compatibility negotiation and additive evolution rules.
-- [ ] Generate/consume server and client types from the same source.
-- [ ] Keep Console persistence and application services local.
+- [ ] Reconcile the implemented REST/JSON contract with the schema-only protobuf contract before extraction ([contract inventory](inventory/CONTRACT-INVENTORY.md)); current credentials, tenant binding, payload encoding and acknowledgement semantics are not wire-equivalent.
+- [ ] Approve one canonical production transport (REST/JSON, or a complete five-operation REST + gRPC support matrix) and a field-level mapping for enrollment, heartbeat, inventory, commands and acknowledgements.
+- [ ] Add real Wayang-client/Console-adapter conformance tests, including credential expiry/revocation, retries, additive compatibility and rollback, before moving the canonical source.
+- [ ] Only then move the canonical, versioned management contract into Core and generate/consume server and client types from the same source.
+- [ ] Keep Console persistence, authorization and application services local.
 
 ## C5 — Worker contracts
 - [x] Record the proposed language-neutral invocation/result/error envelope, delivery semantics, security boundary and lifecycle model ([design](sdk/WORKER-CONTRACT-DESIGN.md), [ADR-0004](adr/ADR-0004-worker-invocation-contract.md)); design only, not a released or implemented protocol.
@@ -66,7 +74,8 @@
 ## C7 — SDK and ecosystem
 - [ ] Java plugin SDK and testkit.
 - [ ] Python/Go worker SDKs only when concrete remote worker use cases exist.
-- [ ] Plugin package validator and signing/provenance tooling.
+- [x] Experimental plugin package validator and package-index schema (structural/integrity validation only).
+- [ ] Signing/provenance tooling and host installation/activation integration.
 - [ ] Compatibility tooling for third-party plugin authors.
 
 ## C7.1 — Java-first capability SDK architecture

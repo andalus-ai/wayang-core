@@ -1,0 +1,20 @@
+{
+  "apiVersion": "2.0",
+  "kind": "Plugin",
+  "metadata": {
+    "id": "acme:invalid-plugin",
+    "version": "1.0.0",
+    "publisher": "Acme"
+  },
+  "spec": {
+    "pluginApiCompatibility": ">=2.0 <3.0",
+    "contributions": [
+      {
+        "id": "acme:invalid-contribution",
+        "version": "1.0.0",
+        "kind": "studio.editor",
+        "surface": "browser"
+      }
+    ]
+  }
+}
