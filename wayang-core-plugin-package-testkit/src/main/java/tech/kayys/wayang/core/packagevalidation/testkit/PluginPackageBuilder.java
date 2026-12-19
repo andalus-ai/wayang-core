@@ -140,12 +140,15 @@ public final class PluginPackageBuilder {
     }
 
     private void validateNoPrefixConflicts() {
-        String previous = null;
         for (String path : files.keySet()) {
-            if (previous != null && path.startsWith(previous + "/")) {
-                throw new IllegalArgumentException("File/directory path conflict: " + previous + " and " + path);
+            int separator = path.indexOf('/');
+            while (separator >= 0) {
+                String parent = path.substring(0, separator);
+                if (files.containsKey(parent)) {
+                    throw new IllegalArgumentException("File/directory path conflict: " + parent + " and " + path);
+                }
+                separator = path.indexOf('/', separator + 1);
             }
-            previous = path;
         }
     }
 
