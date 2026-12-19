@@ -274,9 +274,9 @@ class PluginPackageRawZipConformanceTest {
         for (int i = 0; i < 4; i++) bytes[offset + i] = (byte) (value >>> (8 * i));
     }
 
-    private static byte[] zip64Archive() throws Exception {
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(output)) {
+    private byte[] zip64Archive() throws Exception {
+        Path archive = Files.createTempFile(temporaryDirectory, "zip64-", ".zip");
+        try (ZipArchiveOutputStream zip = new ZipArchiveOutputStream(archive.toFile())) {
             zip.setUseZip64(Zip64Mode.Always);
             ZipArchiveEntry entry = new ZipArchiveEntry(INDEX);
             zip.putArchiveEntry(entry);
@@ -284,7 +284,7 @@ class PluginPackageRawZipConformanceTest {
             zip.closeArchiveEntry();
             zip.finish();
         }
-        return output.toByteArray();
+        return Files.readAllBytes(archive);
     }
 
     private static void writeShort(ByteArrayOutputStream output, int value) {
