@@ -238,6 +238,26 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsTruncatedLocalZip64ExtraField() throws Exception {
+        byte[] archive = zip64DataDescriptorArchive();
+        int extra = findLocalExtraField(archive, 0x0001);
+        writeShortAt(archive, extra + 2, 8); // ZIP64 needs both 64-bit sizes in this fixture.
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_ZIP64_SIZES_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsMissingLocalZip64ExtraField() throws Exception {
+        byte[] archive = zip64DataDescriptorArchive();
+        int extra = findLocalExtraField(archive, 0x0001);
+        writeShortAt(archive, extra, 0x000a);
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_ZIP64_SIZES_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
         byte[] zip64 = zip64Archive();
         var result = validate(zip64);
@@ -328,6 +348,26 @@ class PluginPackageRawZipConformanceTest {
         return output.toByteArray();
     }
 
+
+    private static int findLocalExtraField(byte[] archive, int expectedId) {
+        int nameLength = readShort(archive, 26);
+        int extraLength = readShort(archive, 28);
+        int offset = 30 + nameLength;
+        int end = offset + extraLength;
+        while (offset + 4 <= end) {
+            int id = readShort(archive, offset);
+            int length = readShort(archive, offset + 2);
+            if (id == expectedId) return offset;
+            if (length > end - offset - 4) break;
+            offset += 4 + length;
+        }
+        throw new IllegalArgumentException("ZIP local extra field not found: " + expectedId);
+    }
+
+    private static void writeShortAt(byte[] archive, int offset, int value) {
+        archive[offset] = (byte) value;
+        archive[offset + 1] = (byte) (value >>> 8);
+    }
 
     private static byte[] zip64DataDescriptorArchive() throws Exception {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
