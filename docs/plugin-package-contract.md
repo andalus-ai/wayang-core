@@ -138,10 +138,21 @@ Not yet guaranteed: publisher authenticity, signature/provenance, vulnerability 
 
 ## 11. Adversarial conformance coverage
 
-The package module currently includes executable tests for duplicate JSON keys, non-NFC Unicode paths, file/directory prefix collisions, undeclared archive entries, per-entry and aggregate decompressed-byte limits, compression-ratio limits, and deterministic diagnostic ordering. These tests exercise the public validator boundary but do not imply complete hostile-ZIP coverage.
+The package module includes baseline tests for duplicate JSON keys, non-NFC Unicode paths, file/directory prefix collisions, undeclared archive entries, per-entry and aggregate decompressed-byte limits, compression-ratio limits and deterministic diagnostic ordering.
+
+Byte-crafted ZIP tests now additionally cover:
+
+- duplicate central-directory entry names;
+- Unix symbolic-link entry metadata;
+- encrypted-entry flags;
+- unsupported compression methods;
+- a truncated end-of-central-directory record;
+- CRC corruption in the package-index entry.
+
+The raw fixtures directly construct local file headers, central-directory records and EOCD metadata rather than relying on `ZipOutputStream`. These tests exercise the public validator boundary and do not imply exhaustive ZIP-format coverage.
 
 Still required before production reliance:
 
-1. Add byte-crafted ZIP fixtures for duplicate central-directory names, Unix symlink/hard-link metadata, encrypted entries, unsupported methods, truncated local/central records, CRC corruption and inconsistent size metadata. The JDK `ZipOutputStream` cannot generate several of these malformed cases, so tests need controlled raw fixtures or a lower-level archive writer.
+1. Add fixtures for hard-link and other non-regular Unix metadata, truncated local/central-directory records, inconsistent local-versus-central metadata, and boundary cases around ZIP64 and archive limits. Confirm the selected ZIP library's behavior for each case rather than assuming every malformed byte sequence reaches validator-level diagnostics.
 2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
