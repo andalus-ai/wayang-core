@@ -46,10 +46,11 @@
 - [x] Complete M1.13 strict ZIP64 entry metadata conformance: validate central-directory records and sentinel-ordered ZIP64 extra fields; reject malformed/duplicate/truncated fields and out-of-range offsets; full Java 17 Maven/schema CI passed (PR #39; run #50471805737).
 - [x] Complete M1.14 archive-level record conformance: accept bounded ZIP64 EOCD extensible data sectors and reject central-directory digital-signature records under the package profile; full Java 17 Maven/schema CI passed (PR #40; run #50471994042).
 - [x] Complete M1.15 ZIP64 EOCD boundary conformance: reject undersized fixed bodies, extensible sectors crossing the locator boundary and overflowing record-size arithmetic; full Java 17 Maven/schema CI passed (PR #41; run #50473782854).
-- [ ] Complete M1.16 archive extra-data policy: reject ZIP archive extra-data records and unreferenced gaps between local records and the central directory; verify with full Maven/schema CI.
+- [x] Complete M1.16 archive extra-data policy: reject ZIP archive extra-data records and unreferenced gaps between local records and the central directory; full Java 17 Maven reactor and schema CI passed (PR #42; run #50482590354).
 - [x] Publish an experimental publisher-facing conformance testkit and complete sample package; deterministic builder, host-validator assertions and sample digest checks are covered by Maven CI.
 - [x] Define the plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)).
 - [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks and embedded manifest validation with baseline package tests (experimental; signing, provenance, installation and activation remain out of scope).
+- [x] Complete M1.17 ZIP64 unsigned-value boundaries: reject high-bit 64-bit EOCD counts, central-directory sizes/offsets and per-entry sizes/local-header offsets that exceed Java's non-negative `long` range; add raw archive mutation tests and document the representability boundary. Full Maven/schema CI pending.
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
