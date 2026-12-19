@@ -168,6 +168,7 @@ class PluginPackageRawZipConformanceTest {
         byte[] data = INDEX_BYTES;
         long crc = crc(data);
         var result = validate(zipWithDataDescriptor(true, crc, data.length, data.length));
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
@@ -179,6 +180,7 @@ class PluginPackageRawZipConformanceTest {
         byte[] data = INDEX_BYTES;
         long crc = crc(data);
         var result = validate(zipWithDataDescriptor(false, crc, data.length, data.length));
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
@@ -206,6 +208,7 @@ class PluginPackageRawZipConformanceTest {
     @Test
     void acceptsZip64DataDescriptorWhenMetadataMatchesCentralDirectory() throws Exception {
         var result = validate(zip64DataDescriptorArchive());
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_INVALID"), result.diagnostics().toString());
         assertFalse(hasCode(result, "DATA_DESCRIPTOR_CRC_MISMATCH"), result.diagnostics().toString());
@@ -325,6 +328,7 @@ class PluginPackageRawZipConformanceTest {
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
         byte[] zip64 = zip64Archive();
         var result = validate(zip64);
+        assertArchiveStructureValid(result);
         assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
         assertFalse(hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
     }
@@ -333,6 +337,23 @@ class PluginPackageRawZipConformanceTest {
         Path archive = Files.createTempFile(temporaryDirectory, "raw-zip-", ".zip");
         Files.write(archive, bytes);
         return new PluginPackageValidator().validate(archive);
+    }
+
+    private static void assertArchiveStructureValid(PackageValidationResult result) {
+        String[] structuralErrors = {
+                "ARCHIVE_END_RECORD_INVALID",
+                "ARCHIVE_ZIP64_END_RECORD_INVALID",
+                "ARCHIVE_CENTRAL_DIRECTORY_INVALID",
+                "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID",
+                "ARCHIVE_ENTRY_COUNT_MISMATCH",
+                "ARCHIVE_MULTIDISK_UNSUPPORTED",
+                "ARCHIVE_PREAMBLE_UNSUPPORTED",
+                "LOCAL_HEADER_INVALID",
+                "LOCAL_ENTRY_OVERLAP"
+        };
+        for (String code : structuralErrors) {
+            assertFalse(hasCode(result, code), result.diagnostics().toString());
+        }
     }
 
     private static boolean hasCode(PackageValidationResult result, String code) {
