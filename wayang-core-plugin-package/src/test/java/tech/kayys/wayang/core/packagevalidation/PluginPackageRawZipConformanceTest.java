@@ -365,6 +365,48 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void acceptsZip64EndRecordWithExtensibleDataSector() throws Exception {
+        byte[] original = zip64Archive();
+        int zip64End = findSignature(original, 0x06064b50L);
+        byte[] extended = new byte[original.length + 8];
+        int insertion = zip64End + 56;
+        System.arraycopy(original, 0, extended, 0, insertion);
+        extended[insertion] = 0x11;
+        extended[insertion + 1] = 0x22;
+        extended[insertion + 2] = 0x33;
+        extended[insertion + 3] = 0x44;
+        extended[insertion + 4] = 0x55;
+        extended[insertion + 5] = 0x66;
+        extended[insertion + 6] = 0x77;
+        extended[insertion + 7] = (byte) 0x88;
+        System.arraycopy(original, insertion, extended, insertion + 8, original.length - insertion);
+        writeLongAt(extended, zip64End + 4, 52);
+
+        var result = validate(extended);
+        assertArchiveStructureValid(result);
+        assertFalse(result.isValid()); // the minimal index is intentionally not a valid package index
+    }
+
+    @Test
+    void rejectsCentralDirectoryDigitalSignatureRecord() throws Exception {
+        byte[] original = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        int endRecord = findSignature(original, 0x06054b50L);
+        byte[] signed = new byte[original.length + 8];
+        System.arraycopy(original, 0, signed, 0, endRecord);
+        writeIntAt(signed, endRecord, 0x05054b50L);
+        writeShortAt(signed, endRecord + 4, 2);
+        signed[endRecord + 6] = 0x41;
+        signed[endRecord + 7] = 0x42;
+        System.arraycopy(original, endRecord, signed, endRecord + 8, original.length - endRecord);
+
+        var result = validate(signed);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_OFFSET_INVALID")
+                || hasCode(result, "ARCHIVE_CENTRAL_DIRECTORY_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordsForSmallPackageArchives() throws Exception {
         byte[] zip64 = zip64Archive();
         var result = validate(zip64);
