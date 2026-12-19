@@ -72,4 +72,14 @@ class PluginPackageBuilderTest {
         assertThrows(IllegalArgumentException.class,
                 () -> builder.addFile("payload/readme.txt", PluginPackageTestkit.utf8("child")));
     }
+    @Test
+    void detectsPrefixConflictsEvenWhenAnotherPathSortsBetweenThem() {
+        PluginPackageBuilder builder = PluginPackageBuilder.forPlugin(
+                "acme.csv-tools", "1.2.3", "plugin-manifest.json", MANIFEST);
+        builder.addFile("a-b.txt", PluginPackageTestkit.utf8("sibling"));
+        builder.addFile("a", PluginPackageTestkit.utf8("file"));
+        assertThrows(IllegalArgumentException.class,
+                () -> builder.addFile("a/child.txt", PluginPackageTestkit.utf8("child")));
+    }
+
 }
