@@ -388,6 +388,42 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsZip64EndRecordShorterThanFixedBody() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 4, 43);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsZip64EndRecordExtensibleSectorCrossingLocator() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 4, 53);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsOverflowingZip64EndRecordLength() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 4, Long.MAX_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsCentralDirectoryDigitalSignatureRecord() throws Exception {
         byte[] original = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
         int endRecord = findSignature(original, 0x06054b50L);
