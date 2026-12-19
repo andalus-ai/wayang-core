@@ -365,6 +365,79 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsHighBitZip64EndRecordEntryCount() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 24, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64EndRecordCentralDirectorySize() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 40, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64EndRecordCentralDirectoryOffset() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 48, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64CentralUncompressedSize() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 4, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64CentralCompressedSize() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 12, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64CentralLocalHeaderOffset() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 20, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "CENTRAL_DIRECTORY_ENTRY_MISMATCH")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordWithExtensibleDataSector() throws Exception {
         byte[] original = zip64Archive();
         int zip64End = findSignature(original, 0x06064b50L);
