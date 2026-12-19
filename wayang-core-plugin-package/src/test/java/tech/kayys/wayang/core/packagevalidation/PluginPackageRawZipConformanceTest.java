@@ -424,6 +424,58 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsArchiveExtraDataRecordBeforeCentralDirectory() throws Exception {
+        byte[] original = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        int centralOffset = findSignature(original, 0x02014b50L);
+        byte[] extraRecord = new byte[] {
+                0x50, 0x4b, 0x06, 0x08, // archive extra data record signature
+                0x02, 0x00,             // data size
+                0x11, 0x22              // opaque data
+        };
+        byte[] archive = new byte[original.length + extraRecord.length];
+        System.arraycopy(original, 0, archive, 0, centralOffset);
+        System.arraycopy(extraRecord, 0, archive, centralOffset, extraRecord.length);
+        System.arraycopy(original, centralOffset, archive, centralOffset + extraRecord.length,
+                original.length - centralOffset);
+        int endRecord = findSignature(archive, 0x06054b50L);
+        writeIntAt(archive, endRecord + 16, centralOffset + extraRecord.length);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_REGION_GAP_UNSUPPORTED")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsUnreferencedPaddingBetweenLocalEntries() throws Exception {
+        byte[] original = zip(List.of(
+                Entry.regular(INDEX, INDEX_BYTES),
+                Entry.regular("payload.bin", bytes("payload"))));
+        int firstCentral = findSignature(original, 0x02014b50L);
+        int firstNameLength = readShort(original, firstCentral + 28);
+        int firstExtraLength = readShort(original, firstCentral + 30);
+        int firstCommentLength = readShort(original, firstCentral + 32);
+        int secondCentral = firstCentral + 46 + firstNameLength + firstExtraLength + firstCommentLength;
+        long secondLocalOffset = Integer.toUnsignedLong(readInt(original, secondCentral + 42));
+        byte[] archive = new byte[original.length + 2];
+        System.arraycopy(original, 0, archive, 0, (int) secondLocalOffset);
+        archive[(int) secondLocalOffset] = 0x55;
+        archive[(int) secondLocalOffset + 1] = 0x66;
+        System.arraycopy(original, (int) secondLocalOffset, archive, (int) secondLocalOffset + 2,
+                original.length - (int) secondLocalOffset);
+        int shiftedSecondCentral = secondCentral + 2;
+        writeIntAt(archive, shiftedSecondCentral + 42, secondLocalOffset + 2);
+        int endRecord = findSignature(archive, 0x06054b50L);
+        int centralOffset = findSignature(archive, 0x02014b50L);
+        writeIntAt(archive, endRecord + 16, centralOffset);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_REGION_GAP_UNSUPPORTED")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsCentralDirectoryDigitalSignatureRecord() throws Exception {
         byte[] original = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
         int endRecord = findSignature(original, 0x06054b50L);
