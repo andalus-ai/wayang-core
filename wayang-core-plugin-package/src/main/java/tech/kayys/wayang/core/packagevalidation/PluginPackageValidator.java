@@ -525,8 +525,11 @@ public final class PluginPackageValidator {
                 continue;
             }
             ZipArchiveEntry parsed = entriesByOffset.get(localOffset);
-            boolean duplicateLocalOffset = entries.stream()
-                    .filter(candidate -> candidate.getLocalHeaderOffset() == localOffset).count() > 1;
+            int matchingOffsetCount = 0;
+            for (ZipArchiveEntry candidate : entries) {
+                if (candidate.getLocalHeaderOffset() == localOffset) matchingOffsetCount++;
+            }
+            boolean duplicateLocalOffset = matchingOffsetCount > 1;
             if (!duplicateLocalOffset && (parsed == null || parsed.getCrc() != crc || parsed.getMethod() != method
                     || parsed.getSize() != uncompressed || parsed.getCompressedSize() != compressed
                     || parsed.getRawFlag() != flags)) {
