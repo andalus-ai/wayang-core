@@ -477,21 +477,33 @@ public final class PluginPackageValidator {
                         break;
                     }
                     zip64Seen = true;
-                    if (needUncompressed) {
-                        if (extra.position() + 8 > fieldEnd) { malformedExtra = true; break; }
-                        uncompressed = extra.getLong();
-                    }
-                    if (needCompressed) {
-                        if (extra.position() + 8 > fieldEnd) { malformedExtra = true; break; }
-                        compressed = extra.getLong();
-                    }
-                    if (needOffset) {
-                        if (extra.position() + 8 > fieldEnd) { malformedExtra = true; break; }
-                        localOffset = extra.getLong();
-                    }
-                    if (needDisk) {
-                        if (extra.position() + 4 > fieldEnd) { malformedExtra = true; break; }
-                        diskStart = Integer.toUnsignedLong(extra.getInt());
+                    int payloadLength = fieldEnd - extra.position();
+                    int requiredLength = (needUncompressed ? 8 : 0) + (needCompressed ? 8 : 0)
+                            + (needOffset ? 8 : 0) + (needDisk ? 4 : 0);
+                    if (payloadLength == 28) {
+                        long zip64Uncompressed = extra.getLong();
+                        long zip64Compressed = extra.getLong();
+                        long zip64Offset = extra.getLong();
+                        long zip64Disk = Integer.toUnsignedLong(extra.getInt());
+                        if ((!needUncompressed && zip64Uncompressed != uncompressed32)
+                                || (!needCompressed && zip64Compressed != compressed32)
+                                || (!needOffset && zip64Offset != localOffset32)
+                                || (!needDisk && zip64Disk != diskStart16)) {
+                            malformedExtra = true;
+                            break;
+                        }
+                        uncompressed = zip64Uncompressed;
+                        compressed = zip64Compressed;
+                        localOffset = zip64Offset;
+                        diskStart = zip64Disk;
+                    } else if (payloadLength == requiredLength && requiredLength > 0) {
+                        if (needUncompressed) uncompressed = extra.getLong();
+                        if (needCompressed) compressed = extra.getLong();
+                        if (needOffset) localOffset = extra.getLong();
+                        if (needDisk) diskStart = Integer.toUnsignedLong(extra.getInt());
+                    } else {
+                        malformedExtra = true;
+                        break;
                     }
                     if (extra.position() != fieldEnd) {
                         malformedExtra = true;
@@ -513,9 +525,11 @@ public final class PluginPackageValidator {
                 continue;
             }
             ZipArchiveEntry parsed = entriesByOffset.get(localOffset);
-            if (parsed == null || parsed.getCrc() != crc || parsed.getMethod() != method
+            boolean duplicateLocalOffset = entries.stream()
+                    .filter(candidate -> candidate.getLocalHeaderOffset() == localOffset).count() > 1;
+            if (!duplicateLocalOffset && (parsed == null || parsed.getCrc() != crc || parsed.getMethod() != method
                     || parsed.getSize() != uncompressed || parsed.getCompressedSize() != compressed
-                    || parsed.getRawFlag() != flags) {
+                    || parsed.getRawFlag() != flags)) {
                 add(diagnostics, "CENTRAL_DIRECTORY_ENTRY_MISMATCH",
                         "Central-directory metadata does not agree with the parsed ZIP entry", name, null);
             }
