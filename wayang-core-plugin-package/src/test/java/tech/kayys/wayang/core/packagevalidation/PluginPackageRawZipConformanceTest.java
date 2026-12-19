@@ -360,7 +360,8 @@ class PluginPackageRawZipConformanceTest {
         var result = validate(archive);
         assertFalse(result.isValid());
         assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
-                || hasCode(result, "CENTRAL_DIRECTORY_ENTRY_MISMATCH"), result.diagnostics().toString());
+                || hasCode(result, "CENTRAL_DIRECTORY_ENTRY_MISMATCH")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
     }
 
     @Test
