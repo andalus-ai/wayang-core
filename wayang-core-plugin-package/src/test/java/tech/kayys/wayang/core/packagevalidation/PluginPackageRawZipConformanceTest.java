@@ -365,6 +365,79 @@ class PluginPackageRawZipConformanceTest {
     }
 
     @Test
+    void rejectsHighBitZip64EndRecordEntryCount() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 24, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64EndRecordCentralDirectorySize() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 40, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64EndRecordCentralDirectoryOffset() throws Exception {
+        byte[] archive = zip64Archive();
+        int zip64End = findSignature(archive, 0x06064b50L);
+        writeLongAt(archive, zip64End + 48, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64CentralUncompressedSize() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 4, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64CentralCompressedSize() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 12, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsHighBitZip64CentralLocalHeaderOffset() throws Exception {
+        byte[] archive = zip64Archive();
+        int extra = findCentralExtraField(archive, 0x0001);
+        writeLongAt(archive, extra + 20, Long.MIN_VALUE);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "CENTRAL_ZIP64_EXTRA_INVALID")
+                || hasCode(result, "CENTRAL_DIRECTORY_ENTRY_MISMATCH")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
     void acceptsZip64EndRecordWithExtensibleDataSector() throws Exception {
         byte[] original = zip64Archive();
         int zip64End = findSignature(original, 0x06064b50L);
@@ -420,6 +493,61 @@ class PluginPackageRawZipConformanceTest {
         var result = validate(archive);
         assertFalse(result.isValid());
         assertTrue(hasCode(result, "ARCHIVE_ZIP64_END_RECORD_INVALID")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsArchiveExtraDataRecordBeforeCentralDirectory() throws Exception {
+        byte[] original = zip(List.of(Entry.regular(INDEX, INDEX_BYTES)));
+        int centralOffset = findSignature(original, 0x02014b50L);
+        byte[] extraRecord = new byte[] {
+                0x50, 0x4b, 0x06, 0x08, // archive extra data record signature
+                0x02, 0x00,             // data size
+                0x11, 0x22              // opaque data
+        };
+        byte[] archive = new byte[original.length + extraRecord.length];
+        System.arraycopy(original, 0, archive, 0, centralOffset);
+        System.arraycopy(extraRecord, 0, archive, centralOffset, extraRecord.length);
+        System.arraycopy(original, centralOffset, archive, centralOffset + extraRecord.length,
+                original.length - centralOffset);
+        int endRecord = findSignature(archive, 0x06054b50L);
+        writeIntAt(archive, endRecord + 16, centralOffset + extraRecord.length);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_REGION_GAP_UNSUPPORTED")
+                || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsUnreferencedPaddingBetweenLocalEntries() throws Exception {
+        byte[] original = zip(List.of(
+                Entry.regular(INDEX, INDEX_BYTES),
+                Entry.regular("payload.bin", bytes("payload"))));
+        int firstCentral = findSignature(original, 0x02014b50L);
+        int firstNameLength = readShort(original, firstCentral + 28);
+        int firstExtraLength = readShort(original, firstCentral + 30);
+        int firstCommentLength = readShort(original, firstCentral + 32);
+        int secondCentral = firstCentral + 46 + firstNameLength + firstExtraLength + firstCommentLength;
+        long secondLocalOffset = (original[secondCentral + 42] & 0xffL)
+                | ((original[secondCentral + 43] & 0xffL) << 8)
+                | ((original[secondCentral + 44] & 0xffL) << 16)
+                | ((original[secondCentral + 45] & 0xffL) << 24);
+        byte[] archive = new byte[original.length + 2];
+        System.arraycopy(original, 0, archive, 0, (int) secondLocalOffset);
+        archive[(int) secondLocalOffset] = 0x55;
+        archive[(int) secondLocalOffset + 1] = 0x66;
+        System.arraycopy(original, (int) secondLocalOffset, archive, (int) secondLocalOffset + 2,
+                original.length - (int) secondLocalOffset);
+        int shiftedSecondCentral = secondCentral + 2;
+        writeIntAt(archive, shiftedSecondCentral + 42, secondLocalOffset + 2);
+        int endRecord = findSignature(archive, 0x06054b50L);
+        int centralOffset = findSignature(archive, 0x02014b50L);
+        writeIntAt(archive, endRecord + 16, centralOffset);
+
+        var result = validate(archive);
+        assertFalse(result.isValid());
+        assertTrue(hasCode(result, "LOCAL_REGION_GAP_UNSUPPORTED")
                 || hasCode(result, "ARCHIVE_INVALID"), result.diagnostics().toString());
     }
 
