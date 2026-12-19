@@ -323,7 +323,7 @@ public final class PluginPackageValidator {
                 zip64.flip();
                 long zip64Signature = Integer.toUnsignedLong(zip64.getInt());
                 long zip64RecordSize = zip64.getLong();
-                int versionMadeBy = Short.toUnsignedInt(zip64.getShort());
+                zip64.getShort(); // version made by
                 int versionNeeded = Short.toUnsignedInt(zip64.getShort());
                 long zip64Disk = Integer.toUnsignedLong(zip64.getInt());
                 long zip64CentralDisk = Integer.toUnsignedLong(zip64.getInt());
@@ -338,7 +338,7 @@ public final class PluginPackageValidator {
                     zip64End = -1;
                 }
                 if (zip64Signature != 0x06064b50L || zip64RecordSize < 44
-                        || zip64End != locatorOffset || versionMadeBy < 0 || versionNeeded < 0
+                        || zip64End != locatorOffset || versionNeeded < 45
                         || zip64Disk != 0 || zip64CentralDisk != 0
                         || entriesOnDisk < 0 || entriesTotal < 0
                         || centralSize < 0 || centralOffset < 0 || entriesOnDisk != entriesTotal) {
