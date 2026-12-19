@@ -24,6 +24,7 @@ These instructions apply to the entire wayang-core repository.
 - Use immutable value types where compatible with the selected Java baseline.
 - Validate untrusted manifests, package archives and protocol payloads at boundaries; bound sizes, nesting, entry counts and decompressed bytes.
 - Keep package-index validation separate from plugin-manifest parsing; never extract untrusted archives or execute package contents during conformance checks.
+- Validate EOCD/ZIP64 end records and physical central-directory bounds before trusting local-entry offsets; reject multi-disk archives, preambles and trailing bytes under the package archive profile.
 - Keep publisher testkit/build helpers in a separate test-oriented artifact; do not make production runtime artifacts depend on the testkit.
 - Deterministic test archives and checked-in sample packages are conformance fixtures, not publisher trust, signing, installation, activation, or production artifact guarantees.
 - Do not use Java class names as public component identity.
