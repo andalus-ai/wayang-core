@@ -85,20 +85,27 @@ public final class PluginPackageValidator {
                 add(diagnostics, "PACKAGE_NOT_REGULAR_FILE", "Package must be a regular, non-symbolic-link file", null, null);
                 return new PackageValidationResult(null, diagnostics);
             }
-            long archiveBytes = Files.size(archive);
-            if (archiveBytes > limits.maxArchiveBytes()) {
-                add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED", "Compressed archive exceeds the configured byte limit", null, null);
-                return new PackageValidationResult(null, diagnostics);
+            // NOFOLLOW_LINKS is applied to the actual open, not just the earlier path check.
+            // Every subsequent ZIP-library and raw-header read uses this same file handle.
+            try (FileChannel channel = FileChannel.open(
+                    archive, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+                long archiveBytes = channel.size();
+                if (archiveBytes > limits.maxArchiveBytes()) {
+                    add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED",
+                            "Compressed archive exceeds the configured byte limit", null, null);
+                    return new PackageValidationResult(null, diagnostics);
+                }
+                return validateZip(channel, diagnostics);
             }
-            return validateZip(archive, diagnostics);
         } catch (IOException | RuntimeException ex) {
             add(diagnostics, "ARCHIVE_INVALID", "Archive could not be safely inspected: " + safeMessage(ex), null, null);
             return new PackageValidationResult(null, diagnostics);
         }
     }
 
-    private PackageValidationResult validateZip(Path archive, List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
+    private PackageValidationResult validateZip(FileChannel channel,
+                                                List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        try (ZipFile zip = ZipFile.builder().setSeekableByteChannel(channel).get()) {
             List<ZipArchiveEntry> entries = new ArrayList<>();
             Map<String, ZipArchiveEntry> byName = new HashMap<>();
             Enumeration<ZipArchiveEntry> enumeration = zip.getEntries();
@@ -128,7 +135,7 @@ public final class PluginPackageValidator {
                     add(diagnostics, "UNSUPPORTED_COMPRESSION_METHOD", "Only STORED and DEFLATED ZIP entries are supported", name, null);
                 }
             }
-            long centralDirectoryStart = inspectCentralDirectory(archive, entries, diagnostics);
+            long centralDirectoryStart = inspectCentralDirectory(channel, entries, diagnostics);
             if (centralDirectoryStart < 0 || hasErrors(diagnostics)) {
                 return new PackageValidationResult(null, diagnostics);
             }
@@ -140,7 +147,7 @@ public final class PluginPackageValidator {
                             null, null);
                 }
             }
-            validateLocalHeaders(archive, entries, centralDirectoryStart, diagnostics);
+            validateLocalHeaders(channel, entries, centralDirectoryStart, diagnostics);
             if (hasErrors(diagnostics)) return new PackageValidationResult(null, diagnostics);
 
             ZipArchiveEntry indexEntry = byName.get(INDEX_PATH);
@@ -239,9 +246,9 @@ public final class PluginPackageValidator {
      * Commons Compress resolves local data offsets, but package validation also
      * requires the local and central names, flags, methods, CRCs and sizes to agree.
      */
-    private long inspectCentralDirectory(Path archive, List<ZipArchiveEntry> entries,
+    private long inspectCentralDirectory(FileChannel channel, List<ZipArchiveEntry> entries,
                                           List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
+        try {
             long archiveSize = channel.size();
             if (archiveSize < 22) {
                 add(diagnostics, "ARCHIVE_END_RECORD_INVALID",
@@ -556,14 +563,14 @@ public final class PluginPackageValidator {
         return Integer.toUnsignedLong(value.getInt());
     }
 
-    private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries, long centralDirectoryStart,
+    private void validateLocalHeaders(FileChannel channel, List<ZipArchiveEntry> entries, long centralDirectoryStart,
                                       List<PackageValidationDiagnostic> diagnostics) throws IOException {
         Set<Long> localOffsets = new HashSet<>();
         Map<Long, Long> entryEndOffsets = new HashMap<>();
         List<ZipArchiveEntry> ordered = new ArrayList<>(entries);
         ordered.sort(java.util.Comparator.comparingLong(ZipArchiveEntry::getLocalHeaderOffset));
 
-        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
+        try {
             for (ZipArchiveEntry entry : ordered) {
                 long offset = entry.getLocalHeaderOffset();
                 if (!localOffsets.add(offset)) {
