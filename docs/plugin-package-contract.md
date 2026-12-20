@@ -91,7 +91,9 @@ A shared open handle does not make file contents immutable. Another process with
 
 The validator's path boundary is exercised across Linux, macOS and Windows CI. Directory paths, symbolic links to regular files and dangling symbolic links are rejected as package inputs. Symlink-specific tests are aborted when the current host or test process cannot create symbolic links; this is an environment limitation, not a passing symlink assertion. The cross-platform matrix verifies compilation and the Maven test suite on each supported runner, while schema fixture validation remains on Linux.
 
-These checks characterize the supported CI environments; they do not establish identical semantics for every third-party filesystem provider. A provider that does not support `NOFOLLOW_LINKS` must fail closed rather than be treated as if the option were honored.
+These checks characterize the supported CI environments; they do not establish identical semantics for every third-party filesystem provider. A provider that does not support NOFOLLOW_LINKS must fail closed rather than be treated as if the option were honored.
+
+The checked-in sample package under `samples/plugin-packages` is a byte-level conformance fixture: its recorded lengths and SHA-256 digests describe exact file bytes, not normalized text. The repository's `.gitattributes` marks this tree as non-text (`-text`) so Git's platform-specific line-ending conversion cannot rewrite fixture payloads on Windows checkouts. If a fixture is intentionally edited, regenerate its package-index digests from the exact committed bytes and verify the same result on all CI operating systems.
 
 ## 6. Conformance algorithm
 
@@ -125,7 +127,6 @@ Consumers MUST branch on diagnostic codes, not message text. Error ordering is d
 A conforming package has internally consistent metadata and payload bytes. This does not establish publisher authenticity or safety.
 
 Package conformance does NOT:
-
 - verify signatures, certificates, publisher identity or provenance;
 - resolve dependencies or fetch artifacts;
 - approve permissions or authorize a tenant;
@@ -145,53 +146,3 @@ These are separate stages owned by the appropriate publisher, registry, policy a
 ## 10. Implemented validation API (experimental)
 
 The `wayang-core-plugin-package` module exposes `PluginPackageValidator`, `PackageValidationLimits`, `PackageValidationResult`, `PackageValidationDiagnostic` and the immutable `PluginPackageIndex`. The default profile bounds compressed archive size, entry count, per-entry and aggregate decompressed bytes, compression ratio, index size and manifest size. The validator accepts a local ZIP `Path`, never extracts entries, and delegates embedded v1/v2 manifest parsing to the existing schema-backed parser.
-
-The validator rejects non-regular files, explicit directory entries, unsafe/non-NFC paths, duplicate entry names, Unix non-regular entry types, encrypted entries, unsupported compression methods, undeclared/missing files, digest/size/CRC mismatches and package/manifest identity mismatches. Diagnostics have stable codes and deterministic ordering. The implementation is experimental and should receive adversarial review before production installation pipelines rely on it.
-
-Not yet guaranteed: publisher authenticity, signature/provenance, vulnerability scanning, dependency closure, filesystem extraction safety, or activation.
-
-## 11. Adversarial conformance coverage
-
-The package module includes baseline tests for duplicate JSON keys, non-NFC Unicode paths, file/directory prefix collisions, undeclared archive entries, per-entry and aggregate decompressed-byte limits, compression-ratio limits and deterministic diagnostic ordering.
-
-Byte-crafted ZIP tests now additionally cover:
-
-- duplicate central-directory entry names;
-- Unix symbolic-link entry metadata;
-- encrypted-entry flags;
-- unsupported compression methods;
-- a truncated end-of-central-directory record;
-- CRC corruption in the package-index entry.
-
-The malformed-archive fixtures directly construct local file headers, central-directory records and EOCD metadata rather than relying on `ZipOutputStream`. They cover local/central name, method and CRC mismatches; truncated local and central records; multiple names aliasing one local header; signed/unsigned 32-bit data descriptors with CRC and size mismatch cases; and a truncated descriptor crossing into the central directory. Apache Commons Compress generates standards-compliant ZIP64 end-record and ZIP64 data-descriptor archives. Additional mutations verify ZIP64 descriptor CRC/size mismatch handling, missing or truncated local ZIP64 size extras, malformed central ZIP64 extra fields and ZIP64 central-directory offset mismatch. The validator also rejects a preamble, trailing bytes after the EOCD comment and central-directory offset inconsistencies. Central-directory ZIP64 extra-field truncation and negative local-header offsets are covered, as are duplicate local ZIP64 fields and strict local/central extra-field parsing. The archive-level suite also accepts a ZIP64 EOCD with a bounded extensible data sector and explicitly rejects a central-directory digital-signature record under this package profile. Boundary mutations reject ZIP64 EOCD record sizes below the fixed 44-byte body, extensible sectors that cross the locator boundary, and overflowing record-size arithmetic. High-bit 64-bit values are rejected in ZIP64 EOCD entry counts, central-directory sizes and offsets, and per-entry uncompressed sizes, compressed sizes and local-header offsets; the Java file/stream APIs use non-negative signed `long` values, so values outside that representable range cannot be accepted as usable archive coordinates or lengths. Configured package-index and manifest byte limits are also exercised independently through the public validator API. These tests exercise the public validator boundary and do not imply exhaustive ZIP-format coverage.
-
-Still required before production reliance:
-
-1. Complete cross-platform conformance for NOFOLLOW_LINKS and filesystem-provider behavior, plus an independent review of concurrent in-place mutation. The validator uses one opened channel for ZIP-library and raw-record reads, but callers requiring immutable bytes must stage an immutable copy or enforce exclusive ownership. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links. M1.20 tracks these remaining checks.
-2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
-3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
-
-## 12. Publisher-facing testkit and sample
-
-The experimental `wayang-core-plugin-package-testkit` artifact is intended to be added with test scope by plugin publishers and integration-test projects. It is not a production publishing runtime dependency.
-
-- `PluginPackageBuilder` creates a package index from the supplied plugin identity, version, manifest bytes and payload files.
-- It validates portable paths and file/directory collisions before writing.
-- It sorts inventory and archive entries, uses STORED ZIP entries, computes CRC32 and SHA-256 from the actual bytes, and fixes ZIP timestamps to the DOS epoch so identical inputs produce identical archive bytes.
-- `PluginPackageTestkit.assertValid(Path)` delegates to the same `PluginPackageValidator` used by hosts. `assertInvalid(Path, ...)` checks expected stable diagnostic codes.
-- The builder does not sign, publish, resolve dependencies, authorize permissions, install or activate a package.
-
-A complete unpacked v1 sample is checked in at [samples/plugin-packages/acme-csv-tools](../samples/plugin-packages/acme-csv-tools/). Its package index contains the exact byte lengths and SHA-256 digests for the embedded v1 manifest and non-executable README payload. The testkit test builds a deterministic ZIP from these sample files, compares the generated index with the checked-in index and validates the archive through the host validator.
-
-Example test usage:
-
-```java
-Path archive = PluginPackageBuilder
-        .forPlugin("acme.csv-tools", "1.2.3", "plugin-manifest.json", manifestBytes)
-        .addFile("payload/README.md", readmeBytes)
-        .writeTo(outputPath);
-
-PluginPackageTestkit.assertValid(archive);
-```
-
-The artifact remains experimental: its Maven reactor and schema CI passed for the implementation commit, while downstream publisher integration and consumer compatibility are not yet characterized.
