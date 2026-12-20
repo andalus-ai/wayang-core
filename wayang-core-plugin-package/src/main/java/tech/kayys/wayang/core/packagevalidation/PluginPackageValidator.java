@@ -248,8 +248,7 @@ public final class PluginPackageValidator {
      */
     private long inspectCentralDirectory(FileChannel channel, List<ZipArchiveEntry> entries,
                                           List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try {
-            long archiveSize = channel.size();
+        long archiveSize = channel.size();
             if (archiveSize < 22) {
                 add(diagnostics, "ARCHIVE_END_RECORD_INVALID",
                         "ZIP archive is too short to contain an end-of-central-directory record", null, null);
@@ -392,9 +391,8 @@ public final class PluginPackageValidator {
                         "Central-directory offset does not match its physical archive position", null, null);
                 return -1;
             }
-            validateCentralDirectoryRecords(channel, centralStart, centralEnd, entries, diagnostics);
-            return centralStart;
-        }
+        validateCentralDirectoryRecords(channel, centralStart, centralEnd, entries, diagnostics);
+        return centralStart;
     }
 
     private void validateCentralDirectoryRecords(FileChannel channel, long centralStart, long centralEnd,
@@ -570,8 +568,7 @@ public final class PluginPackageValidator {
         List<ZipArchiveEntry> ordered = new ArrayList<>(entries);
         ordered.sort(java.util.Comparator.comparingLong(ZipArchiveEntry::getLocalHeaderOffset));
 
-        try {
-            for (ZipArchiveEntry entry : ordered) {
+        for (ZipArchiveEntry entry : ordered) {
                 long offset = entry.getLocalHeaderOffset();
                 if (!localOffsets.add(offset)) {
                     add(diagnostics, "DUPLICATE_LOCAL_HEADER_OFFSET",
@@ -673,7 +670,6 @@ public final class PluginPackageValidator {
                     }
                     entryEndOffsets.put(offset, descriptorEnd >= 0 ? descriptorEnd : centralDirectoryStart);
                 }
-            }
         }
 
         for (int i = 0; i < ordered.size(); i++) {

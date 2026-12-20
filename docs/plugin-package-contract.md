@@ -161,7 +161,7 @@ The malformed-archive fixtures directly construct local file headers, central-di
 
 Still required before production reliance:
 
-1. Complete an independent security review focused on concurrent in-place mutation and platform-specific NOFOLLOW_LINKS behavior. The validator now uses one opened channel for ZIP-library and raw-record reads, but callers requiring immutable bytes must stage an immutable copy or enforce exclusive ownership. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
+1. Complete cross-platform conformance for NOFOLLOW_LINKS and filesystem-provider behavior, plus an independent review of concurrent in-place mutation. The validator uses one opened channel for ZIP-library and raw-record reads, but callers requiring immutable bytes must stage an immutable copy or enforce exclusive ownership. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links. M1.20 tracks these remaining checks.
 2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
 
