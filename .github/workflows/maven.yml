@@ -11,7 +11,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -24,11 +28,13 @@ jobs:
       - name: Install JSON Schema validator
         run: python -m pip install --disable-pip-version-check check-jsonschema
       - name: Validate all positive legacy manifest fixtures
+        if: runner.os == 'Linux'
         run: |
           check-jsonschema --schemafile schemas/plugin-manifest/v1/schema.json \
             schemas/plugin-manifest/v1/examples/valid-minimal.json \
             schemas/plugin-manifest/v1/examples/valid-with-dependency.json
       - name: Ensure every negative legacy manifest fixture is rejected
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -40,12 +46,15 @@ jobs:
             fi
           done
       - name: Validate plugin manifest v2 contribution fixtures
+        if: runner.os == 'Linux'
         run: check-jsonschema --schemafile schemas/plugin-manifest/v2/schema.json schemas/plugin-manifest/v2/examples/valid-full-stack.json
       - name: Ensure bundled manifest schemas match canonical schemas
+        if: runner.os == 'Linux'
         run: |
           cmp schemas/plugin-manifest/v1/schema.json wayang-core-plugin-manifest/src/main/resources/schemas/plugin-manifest/v1/schema.json
           cmp schemas/plugin-manifest/v2/schema.json wayang-core-plugin-manifest/src/main/resources/schemas/plugin-manifest/v2/schema.json
       - name: Ensure every invalid plugin manifest v2 fixture is rejected
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -57,8 +66,10 @@ jobs:
             fi
           done
       - name: Validate proposed component descriptor fixture
+        if: runner.os == 'Linux'
         run: check-jsonschema --schemafile schemas/component-descriptor/0.1/schema.json schemas/component-descriptor/0.1/examples/minimal.json
       - name: Validate worker protocol v1 positive fixtures
+        if: runner.os == 'Linux'
         run: |
           check-jsonschema --schemafile schemas/worker-protocol/v1/invocation-request.schema.json \
             schemas/worker-protocol/v1/examples/invocation-request.json
@@ -68,6 +79,7 @@ jobs:
           check-jsonschema --schemafile schemas/worker-protocol/v1/worker-description.schema.json \
             schemas/worker-protocol/v1/examples/worker-description.json
       - name: Ensure every negative worker protocol fixture is rejected
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -85,6 +97,7 @@ jobs:
             fi
           done
       - name: Validate worker process frame v1 fixtures
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           for fixture in schemas/worker-protocol/v1/process-frames/*.json; do
@@ -102,6 +115,7 @@ jobs:
           validate_embedded schemas/worker-protocol/v1/process-frames/result-success.json response schemas/worker-protocol/v1/invocation-response.schema.json
           validate_embedded schemas/worker-protocol/v1/process-frames/result-failure.json response schemas/worker-protocol/v1/invocation-response.schema.json
       - name: Ensure invalid worker process frames are rejected
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -113,11 +127,13 @@ jobs:
             fi
           done
       - name: Validate positive agent package fixtures
+        if: runner.os == 'Linux'
         run: |
           check-jsonschema --schemafile schemas/agent-package/v1/schema.json \
             schemas/agent-package/v1/examples/valid-minimal.json \
             schemas/agent-package/v1/examples/valid-with-dependencies.json
       - name: Ensure every negative agent package fixture is rejected
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -130,8 +146,10 @@ jobs:
           done
 
       - name: Validate positive plugin package index fixtures
+        if: runner.os == 'Linux'
         run: check-jsonschema --schemafile schemas/plugin-package/v1/schema.json schemas/plugin-package/v1/examples/valid-minimal.json
       - name: Ensure every negative plugin package index fixture is rejected
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
@@ -143,4 +161,5 @@ jobs:
             fi
           done
       - name: Ensure bundled package index schema matches canonical schema
+        if: runner.os == 'Linux'
         run: cmp schemas/plugin-package/v1/schema.json wayang-core-plugin-package/src/main/resources/schemas/plugin-package/v1/schema.json
