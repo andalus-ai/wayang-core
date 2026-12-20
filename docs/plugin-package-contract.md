@@ -87,6 +87,12 @@ The initial regular-file check is an early rejection only; the no-follow option 
 
 A shared open handle does not make file contents immutable. Another process with write access may still modify the underlying file while validation is in progress. Callers requiring a stable snapshot MUST validate an immutable staging copy or use an externally enforced ownership/locking policy. The validator does not claim to prevent concurrent in-place writes, identify ordinary filesystem hard links, or provide a portable inode-identity guarantee.
 
+## 5.2 Filesystem-provider conformance
+
+The validator's path boundary is exercised across Linux, macOS and Windows CI. Directory paths, symbolic links to regular files and dangling symbolic links are rejected as package inputs. Symlink-specific tests are aborted when the current host or test process cannot create symbolic links; this is an environment limitation, not a passing symlink assertion. The cross-platform matrix verifies compilation and the Maven test suite on each supported runner, while schema fixture validation remains on Linux.
+
+These checks characterize the supported CI environments; they do not establish identical semantics for every third-party filesystem provider. A provider that does not support `NOFOLLOW_LINKS` must fail closed rather than be treated as if the option were honored.
+
 ## 6. Conformance algorithm
 
 1. Bound and inspect the archive without extracting it.
