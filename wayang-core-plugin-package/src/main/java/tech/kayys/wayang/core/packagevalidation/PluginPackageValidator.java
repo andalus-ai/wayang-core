@@ -681,6 +681,11 @@ public final class PluginPackageValidator {
                         "A ZIP entry payload or data descriptor overlaps the next local file header or central directory",
                         current.getName(), null);
             }
+            if (entryEnd >= 0 && entryEnd < nextLocalHeader) {
+                add(diagnostics, "LOCAL_REGION_GAP_UNSUPPORTED",
+                        "Unreferenced bytes between local entries and the central directory are not permitted",
+                        current.getName(), null);
+            }
         }
     }
 
