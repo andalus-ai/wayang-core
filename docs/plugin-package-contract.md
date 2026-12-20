@@ -79,6 +79,14 @@ Limits are explicit configuration, not unbounded defaults. At minimum, a validat
 
 The validator counts actual bytes emitted by decompression. Central-directory sizes are hints and consistency checks, not the sole enforcement mechanism. Stream counters MUST check the next chunk against the remaining allowance before addition so signed-long overflow cannot wrap a counter below its limit. Bounded in-memory reads MUST compare the incoming chunk with the remaining integer capacity before writing. A zero-length file-channel read while bytes remain MUST fail rather than spin indefinitely. The package index and embedded manifest each have independent byte limits; compression-ratio enforcement also applies to the package index, including the invalid zero-compressed/non-empty-output case. Exceeding any configured limit is a conformance error.
 
+## 5.1 File identity and concurrent mutation
+
+The validator opens the supplied path once for reading with NOFOLLOW_LINKS, checks the size on that opened channel, and supplies the same FileChannel to Apache Commons Compress and the validator's positional ZIP-record inspections. The ZIP library and raw-header checks therefore cannot silently reopen the pathname and inspect different file objects if the path is replaced after the open. The channel-based ZipFile.Builder API is available in the pinned Apache Commons Compress 1.27.1 dependency.
+
+The initial regular-file check is an early rejection only; the no-follow option on the actual open is the security boundary for symbolic links. If the path is replaced with another regular file before the open, the validator validates the file actually opened. It does not promise continuity with a file object observed by an earlier path lookup.
+
+A shared open handle does not make file contents immutable. Another process with write access may still modify the underlying file while validation is in progress. Callers requiring a stable snapshot MUST validate an immutable staging copy or use an externally enforced ownership/locking policy. The validator does not claim to prevent concurrent in-place writes, identify ordinary filesystem hard links, or provide a portable inode-identity guarantee.
+
 ## 6. Conformance algorithm
 
 1. Bound and inspect the archive without extracting it.
@@ -153,7 +161,7 @@ The malformed-archive fixtures directly construct local file headers, central-di
 
 Still required before production reliance:
 
-1. Complete a broader independent security review, including path-replacement races between the initial file check and archive opening, and validate the behavior against the supported Apache Commons Compress version. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
+1. Complete an independent security review focused on concurrent in-place mutation and platform-specific NOFOLLOW_LINKS behavior. The validator now uses one opened channel for ZIP-library and raw-record reads, but callers requiring immutable bytes must stage an immutable copy or enforce exclusive ownership. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
 2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
 
