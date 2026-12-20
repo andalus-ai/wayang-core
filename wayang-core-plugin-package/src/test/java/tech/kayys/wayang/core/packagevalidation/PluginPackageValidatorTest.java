@@ -43,11 +43,65 @@ class PluginPackageValidatorTest {
     }
 
     @Test
+    void rejectsSymbolicLinkPackagePath() throws Exception {
+        Path target = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        Path symbolicLink = temporaryDirectory.resolve("plugin-link.zip");
+        Files.createSymbolicLink(symbolicLink, target);
+
+        var result = new PluginPackageValidator().validate(symbolicLink);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("PACKAGE_NOT_REGULAR_FILE")),
+                result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsDigestMismatch() throws Exception {
         Path archive = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", true);
         var result = new PluginPackageValidator().validate(archive);
         assertFalse(result.isValid());
         assertTrue(result.diagnostics().stream().anyMatch(d -> d.code().equals("SHA256_MISMATCH")));
+    }
+
+    @Test
+    void rejectsPackageIndexBeyondConfiguredByteLimit() throws Exception {
+        Path archive = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        PackageValidationLimits defaults = PackageValidationLimits.defaults();
+        PackageValidationLimits limits = new PackageValidationLimits(
+                defaults.maxArchiveBytes(),
+                defaults.maxEntries(),
+                defaults.maxEntryBytes(),
+                defaults.maxTotalUncompressedBytes(),
+                defaults.maxCompressionRatio(),
+                64,
+                defaults.maxManifestBytes());
+
+        var result = new PluginPackageValidator(limits).validate(archive);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("INDEX_SIZE_LIMIT_EXCEEDED")), result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsManifestBeyondConfiguredCaptureLimit() throws Exception {
+        Path archive = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        PackageValidationLimits defaults = PackageValidationLimits.defaults();
+        PackageValidationLimits limits = new PackageValidationLimits(
+                defaults.maxArchiveBytes(),
+                defaults.maxEntries(),
+                defaults.maxEntryBytes(),
+                defaults.maxTotalUncompressedBytes(),
+                defaults.maxCompressionRatio(),
+                defaults.maxIndexBytes(),
+                64);
+
+        var result = new PluginPackageValidator(limits).validate(archive);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("MANIFEST_SIZE_LIMIT_EXCEEDED")), result.diagnostics().toString());
     }
 
     @Test
