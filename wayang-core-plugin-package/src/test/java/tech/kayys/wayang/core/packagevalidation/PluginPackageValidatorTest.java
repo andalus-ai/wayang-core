@@ -43,6 +43,20 @@ class PluginPackageValidatorTest {
     }
 
     @Test
+    void rejectsSymbolicLinkPackagePath() throws Exception {
+        Path target = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        Path symbolicLink = temporaryDirectory.resolve("plugin-link.zip");
+        Files.createSymbolicLink(symbolicLink, target);
+
+        var result = new PluginPackageValidator().validate(symbolicLink);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("PACKAGE_NOT_REGULAR_FILE")),
+                result.diagnostics().toString());
+    }
+
+    @Test
     void rejectsDigestMismatch() throws Exception {
         Path archive = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", true);
         var result = new PluginPackageValidator().validate(archive);
