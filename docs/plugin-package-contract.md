@@ -87,6 +87,16 @@ The initial regular-file check is an early rejection only; the no-follow option 
 
 A shared open handle does not make file contents immutable. Another process with write access may still modify the underlying file while validation is in progress. Callers requiring a stable snapshot MUST validate an immutable staging copy or use an externally enforced ownership/locking policy. The validator does not claim to prevent concurrent in-place writes, identify ordinary filesystem hard links, or provide a portable inode-identity guarantee.
 
+## 5.3 Immutable staging and concurrent mutation
+
+The current `PluginPackageValidator.validate(Path)` API validates a caller-supplied path through one opened channel. It does not create or retain an immutable artifact. The shared channel prevents a path replacement from making Commons Compress and the raw ZIP parser inspect different file objects, but a writer with access to that file may still change bytes between reads.
+
+A caller that needs stable bytes MUST arrange for a host-owned staged artifact whose write access is closed to untrusted principals before validation. The validator must validate that staged artifact, and the host must retain and hand off the same artifact (and its digest) to subsequent stages. Reopening by an attacker-replaceable path after validation is not a safe handoff. If a later stage must reopen the artifact, it must verify the exact digest and retain the same storage ownership controls.
+
+Copying a mutable upload into staging does not prove the source was stable: the copy may capture bytes from different moments. The staged result can nevertheless become the artifact of record if it is sealed, independently validated, and exclusively retained for downstream use. Compute the archive digest over the exact bytes written during staging; enforce the compressed-byte limit during the copy, not only after it.
+
+Core does not implement staging, upload sessions, filesystem ACLs, object-store immutability, artifact leases or cleanup. These require a concrete host/registry consumer and deployment-specific ownership model. Timestamps, file size, file keys and advisory locks are not substitutes for write isolation. See [ADR-0008](adr/ADR-0008-immutable-plugin-package-staging.md).
+
 ## 5.2 Filesystem-provider conformance
 
 The validator path boundary has explicit tests for directory paths, symbolic links to regular files and dangling symbolic links. The Maven workflow runs the full Java 17 reactor on Linux, macOS and Windows. JSON Schema fixture checks remain on Linux because they use Linux shell/tooling assumptions. Symlink-specific tests abort only when the host or test process cannot create symbolic links; an aborted test is an environment limitation, not a passing no-follow assertion.
@@ -169,7 +179,7 @@ The malformed-archive fixtures directly construct local file headers, central-di
 
 Still required before production reliance:
 
-1. Complete cross-platform conformance for NOFOLLOW_LINKS and filesystem-provider behavior, plus an independent review of concurrent in-place mutation. The validator uses one opened channel for ZIP-library and raw-record reads, but callers requiring immutable bytes must stage an immutable copy or enforce exclusive ownership. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links. M1.20 tracks these remaining checks.
+1. Integrate a host-owned immutable staging service with the actual publisher/registry/installer consumer, then verify the staged-artifact ownership, digest handoff, access controls, retention and crash-recovery behavior defined in [ADR-0008](adr/ADR-0008-immutable-plugin-package-staging.md). M1.20 cross-platform CI is complete; it does not establish concurrent in-place mutation resistance. ZIP has no portable inode identity for hard links; the validator rejects two central-directory entries that alias one local-header offset instead of claiming to detect ordinary filesystem hard links.
 2. Publish a reusable publisher-facing conformance testkit and a complete sample package with reproducible inventory digests.
 3. Integrate the validator into Wayang's publisher/install pipeline only after consumer mapping, compatibility tests and a separate safe materialization design.
 
