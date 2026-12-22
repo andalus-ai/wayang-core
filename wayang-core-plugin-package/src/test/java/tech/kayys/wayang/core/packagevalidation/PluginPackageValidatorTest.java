@@ -1,5 +1,6 @@
 package tech.kayys.wayang.core.packagevalidation;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -41,6 +42,22 @@ class PluginPackageValidatorTest {
         var result = new PluginPackageValidator().validate(archive);
         assertTrue(result.isValid(), result.diagnostics().toString());
         assertTrue(result.index().files().size() == 2);
+    }
+
+    @Test
+    void detailedValidationExposesExactEmbeddedManifestDigestOnlyForValidPackages() throws Exception {
+        PluginPackageValidator validator = new PluginPackageValidator();
+        var valid = validator.validateDetailed(
+                packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false));
+
+        assertTrue(valid.isValid(), valid.diagnostics().toString());
+        assertEquals("sha256:" + sha256(MANIFEST), valid.manifestDigest());
+        assertEquals("acme.csv-tools", valid.index().pluginId());
+
+        var invalid = validator.validateDetailed(
+                packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", true));
+        assertFalse(invalid.isValid());
+        assertEquals(null, invalid.manifestDigest());
     }
 
     @Test
