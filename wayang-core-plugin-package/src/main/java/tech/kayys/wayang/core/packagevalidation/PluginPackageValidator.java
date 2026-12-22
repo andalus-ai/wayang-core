@@ -75,10 +75,18 @@ public final class PluginPackageValidator {
     }
 
     public PackageValidationResult validate(Path archive) {
+        return validateDetailed(archive).validation();
+    }
+
+    /**
+     * Validates the archive and returns the SHA-256 digest of the exact embedded
+     * manifest bytes. The digest is available only for a fully valid package.
+     */
+    public PluginPackageValidationReport validateDetailed(Path archive) {
         List<PackageValidationDiagnostic> diagnostics = new ArrayList<>();
         if (archive == null) {
             add(diagnostics, "PACKAGE_PATH_REQUIRED", "Package archive path is required", null, null);
-            return new PackageValidationResult(null, diagnostics);
+            return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
         }
         try {
             if (Files.isSymbolicLink(archive) || !Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
@@ -103,7 +111,7 @@ public final class PluginPackageValidator {
         }
     }
 
-    private PackageValidationResult validateZip(FileChannel channel,
+    private PluginPackageValidationReport validateZip(FileChannel channel,
                                                 List<PackageValidationDiagnostic> diagnostics) throws IOException {
         try (ZipFile zip = ZipFile.builder().setSeekableByteChannel(channel).get()) {
             List<ZipArchiveEntry> entries = new ArrayList<>();
@@ -184,10 +192,11 @@ public final class PluginPackageValidator {
             for (String undeclared : actual) {
                 if (!declared.contains(undeclared)) add(diagnostics, "UNDECLARED_ARCHIVE_FILE", "Archive contains a file not declared in the package index", undeclared, null);
             }
-            if (hasErrors(diagnostics)) return new PackageValidationResult(index, diagnostics);
+            if (hasErrors(diagnostics)) return new PluginPackageValidationReport(new PackageValidationResult(index, diagnostics), null);
 
             long totalBytes = 0;
             byte[] manifestBytes = null;
+            String manifestDigest = null;
             for (PluginPackageIndex.FileEntry file : index.files()) {
                 ZipArchiveEntry entry = byName.get(file.path());
                 if (entry.getSize() >= 0 && entry.getSize() != file.size()) {
@@ -220,7 +229,10 @@ public final class PluginPackageValidator {
                         || compressed > 0 && (double) streamed.size() / compressed > limits.maxCompressionRatio()) {
                     add(diagnostics, "COMPRESSION_RATIO_LIMIT_EXCEEDED", "File exceeds the configured compression-ratio limit", file.path(), null);
                 }
-                if (file.path().equals(index.manifestPath())) manifestBytes = streamed.captured();
+                if (file.path().equals(index.manifestPath())) {
+                    manifestBytes = streamed.captured();
+                    manifestDigest = "sha256:" + streamed.sha256();
+                }
             }
             if (manifestBytes != null && !hasErrors(diagnostics)) {
                 try {
@@ -236,7 +248,8 @@ public final class PluginPackageValidator {
                     add(diagnostics, "EMBEDDED_MANIFEST_INVALID", "Embedded plugin manifest failed JSON, schema or semantic validation: " + safeMessage(ex), index.manifestPath(), null);
                 }
             }
-            return new PackageValidationResult(index, diagnostics);
+            PackageValidationResult validation = new PackageValidationResult(index, diagnostics);
+            return new PluginPackageValidationReport(validation, validation.isValid() ? manifestDigest : null);
         }
     }
 
