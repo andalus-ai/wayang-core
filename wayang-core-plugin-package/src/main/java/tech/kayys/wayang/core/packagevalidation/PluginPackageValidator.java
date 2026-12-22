@@ -91,7 +91,7 @@ public final class PluginPackageValidator {
         try {
             if (Files.isSymbolicLink(archive) || !Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
                 add(diagnostics, "PACKAGE_NOT_REGULAR_FILE", "Package must be a regular, non-symbolic-link file", null, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             // NOFOLLOW_LINKS is applied to the actual open, not just the earlier path check.
             // Every subsequent ZIP-library and raw-header read uses this same file handle.
@@ -101,13 +101,13 @@ public final class PluginPackageValidator {
                 if (archiveBytes > limits.maxArchiveBytes()) {
                     add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED",
                             "Compressed archive exceeds the configured byte limit", null, null);
-                    return new PackageValidationResult(null, diagnostics);
+                    return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
                 }
                 return validateZip(channel, diagnostics);
             }
         } catch (IOException | RuntimeException ex) {
             add(diagnostics, "ARCHIVE_INVALID", "Archive could not be safely inspected: " + safeMessage(ex), null, null);
-            return new PackageValidationResult(null, diagnostics);
+            return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
         }
     }
 
@@ -121,7 +121,7 @@ public final class PluginPackageValidator {
                 ZipArchiveEntry entry = enumeration.nextElement();
                 if (entries.size() >= limits.maxEntries()) {
                     add(diagnostics, "ENTRY_COUNT_LIMIT_EXCEEDED", "Archive contains more entries than the configured limit", null, null);
-                    return new PackageValidationResult(null, diagnostics);
+                    return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
                 }
                 entries.add(entry);
                 String name = entry.getName();
@@ -145,7 +145,7 @@ public final class PluginPackageValidator {
             }
             long centralDirectoryStart = inspectCentralDirectory(channel, entries, diagnostics);
             if (centralDirectoryStart < 0 || hasErrors(diagnostics)) {
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             if (!entries.isEmpty()) {
                 long firstLocalHeader = entries.stream().mapToLong(ZipArchiveEntry::getLocalHeaderOffset).min().orElse(-1L);
@@ -156,30 +156,30 @@ public final class PluginPackageValidator {
                 }
             }
             validateLocalHeaders(channel, entries, centralDirectoryStart, diagnostics);
-            if (hasErrors(diagnostics)) return new PackageValidationResult(null, diagnostics);
+            if (hasErrors(diagnostics)) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
 
             ZipArchiveEntry indexEntry = byName.get(INDEX_PATH);
             if (indexEntry == null) {
                 add(diagnostics, "PACKAGE_INDEX_MISSING", "Archive must contain " + INDEX_PATH, INDEX_PATH, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             byte[] indexBytes = readBounded(zip, indexEntry, limits.maxIndexBytes(), "INDEX_SIZE_LIMIT_EXCEEDED", diagnostics);
-            if (indexBytes == null) return new PackageValidationResult(null, diagnostics);
+            if (indexBytes == null) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             JsonNode indexJson;
             try {
                 indexJson = mapper.readTree(indexBytes);
             } catch (IOException ex) {
                 add(diagnostics, "PACKAGE_INDEX_INVALID_JSON", "Package index is not valid JSON", INDEX_PATH, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             List<Error> schemaErrors = indexSchema.validate(mapper.writeValueAsString(indexJson), InputFormat.JSON);
             for (Error error : schemaErrors) {
                 add(diagnostics, "PACKAGE_INDEX_SCHEMA_VIOLATION", "Package index does not match the v1 schema: " + error.getMessage(), INDEX_PATH, null);
             }
-            if (!schemaErrors.isEmpty()) return new PackageValidationResult(null, diagnostics);
+            if (!schemaErrors.isEmpty()) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
 
             PluginPackageIndex index = toIndex(indexJson, diagnostics);
-            if (index == null) return new PackageValidationResult(null, diagnostics);
+            if (index == null) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             validateIndexPaths(index, diagnostics);
 
             Set<String> declared = new HashSet<>();
