@@ -207,3 +207,14 @@ PluginPackageTestkit.assertValid(archive);
 ```
 
 The artifact remains experimental: its Maven reactor and schema CI passed for the implementation commit, while downstream publisher integration and consumer compatibility are not yet characterized.
+## 13. Validated embedded-manifest digest API (experimental)
+
+`PluginPackageValidator.validateDetailed(Path)` returns a `PluginPackageValidationReport` containing the compatibility `PackageValidationResult` and the digest of the embedded manifest.
+
+- `manifestDigest` is `sha256:` plus lowercase SHA-256 of the exact embedded manifest bytes from the package; it is not a canonicalized JSON digest.
+- The digest is returned only when the entire package passes validation. Invalid reports expose no manifest digest.
+- The digest is captured from the existing streamed entry verification in the same archive-validation pass; consumers do not need a second ZIP parser or a second archive read.
+- The existing `validate(Path)` and `PackageValidationResult` APIs remain available for source compatibility.
+- The API does not authenticate a publisher, bind a catalog record automatically, stage/retain the archive, or provide immutable-file guarantees.
+
+Console and other hosts should compare this exact-byte digest with the manifest digest in their signed/catalog envelope. They must not compare it to a digest of a separately serialized metadata projection. The API remains experimental until released in a versioned Core artifact and verified by consumer builds. See [ADR-0009](adr/ADR-0009-plugin-package-manifest-digest.md).
