@@ -3,6 +3,7 @@ package tech.kayys.wayang.core.packagevalidation;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -57,7 +58,7 @@ class PluginPackageValidatorTest {
         var invalid = validator.validateDetailed(
                 packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", true));
         assertFalse(invalid.isValid());
-        assertEquals(null, invalid.manifestDigest());
+        assertNull(invalid.manifestDigest());
     }
 
     @Test
