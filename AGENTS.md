@@ -78,3 +78,4 @@ These instructions apply to the entire wayang-core repository.
 - Aljabr currently documents JDK 25 while Core targets JDK 17. Do not add a direct Aljabr dependency to Core or assume in-process compatibility. Use a compatible runtime profile or an explicit worker/service boundary.
 - Treat capability catalogs and roadmap entries as planned until source, build, tests, published artifacts and consumer compatibility establish support.
 - Resolve composite dependencies through the existing package/component/artifact release pipeline; do not introduce a parallel resolver or claim minimal packaging from metadata alone.
+- When a host needs to bind catalog/signature metadata to an embedded plugin manifest, use the detailed validator report's exact-byte `sha256:` digest from the same validation pass; do not duplicate ZIP parsing or substitute a canonicalized JSON digest. Keep the API experimental until a versioned Core artifact and consumer compatibility tests exist.
