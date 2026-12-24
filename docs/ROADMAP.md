@@ -5,7 +5,7 @@
 ## C0 — Repository and architecture foundation
 - [x] Establish shared Core repository and ownership boundary.
 - [x] Define dependency direction and initial contract families.
-- [ ] Add contribution guide, license policy and release policy.
+- [ ] Add contribution guide and release policy. Apache License 2.0 is now selected and recorded in `LICENSE` and the root POM; repository-wide third-party notice/inbound contribution policy still needs review.
 - [ ] Record ADR for artifact coordinates, Java baseline and schema tooling.
 
 ## C1 — Contract inventory and extraction plan
@@ -98,7 +98,8 @@
 - [ ] Prove a composite capability reuses atomic contributions through deterministic dependency resolution.
 - [ ] Integrate package/contribution/artifact closure into the existing publisher and lock/provenance pipeline.
 
-- [x] Audit Maven Central publication readiness and record source-backed blockers/owner decisions in [MAVEN-CENTRAL-PUBLICATION-READINESS.md](release/MAVEN-CENTRAL-PUBLICATION-READINESS.md). This is an audit only; no license, credentials, signing key, publication workflow, or release has been invented or configured.
+- [x] Audit Maven Central publication readiness and record source-backed blockers/owner decisions in [MAVEN-CENTRAL-PUBLICATION-READINESS.md](release/MAVEN-CENTRAL-PUBLICATION-READINESS.md).
+- [x] Select Apache License 2.0, add the canonical `LICENSE` text, and declare license, project URL and SCM metadata in the parent POM. Publisher/developer identity, artifact publication scope, signing credentials and release automation remain unresolved; no release has been published.
 
 ## Release gates
 A Core release is not ready merely because code compiles. Require API/schema review; unit and schema conformance tests; compatibility fixtures against the previous supported release; consumer build/test verification in Wayang and Console; migration notes and compatibility matrix; artifact checksums, SBOM and provenance.
