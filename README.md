@@ -130,10 +130,17 @@ Configure matching credentials in `~/.m2/settings.xml` (never commit a token):
 </settings>
 ```
 
-For local or cross-repository consumption, use a GitHub personal access token
+The intended package visibility is **public**. After the first successful release
+creates the package, set its GitHub Packages visibility to Public in the package's
+settings and verify anonymous package-page visibility. This visibility change is a
+one-time owner/admin action; the release workflow deliberately does not request
+organization/package administration permissions.
+
+For local or cross-repository Maven consumption, use a GitHub personal access token
 (classic) with `read:packages`, or grant the consuming repository access to the
 package and use its workflow `GITHUB_TOKEN`. GitHub Packages requires authentication
-for package downloads, including public packages. The publishing workflow uses the
+for Maven downloads, including public packages; public visibility makes the package
+page and metadata public, not anonymous Maven dependency resolution. The publishing workflow uses the
 repository-scoped `GITHUB_TOKEN` with `packages: write`; no long-lived publish
 token is stored as a secret.
 
