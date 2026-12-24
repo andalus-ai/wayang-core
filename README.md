@@ -53,6 +53,10 @@ Wayang and Wayang Console depend on compatible published Core artifacts. Core mu
 - Preserve engine neutrality: Gamelan and Andalus are adapters/integrations, not dependencies of the shared component model.
 - Keep Community deployments complete and usable without Wayang Console or Numou.
 
+## License
+
+Wayang Core is licensed under the [Apache License, Version 2.0](LICENSE). The Maven parent POM declares the same license for published artifact metadata. Third-party dependency licenses and notices remain subject to their respective terms.
+
 ## Repository status
 
 This repository has just been initialized as the shared architecture and contract boundary. The documents describe the intended target and migration plan. They do not claim that all listed APIs, Maven artifacts, protocol schemas, or SDKs have been implemented or released.
