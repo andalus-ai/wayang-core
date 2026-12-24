@@ -24,8 +24,8 @@ The repository README explicitly says the Maven artifacts are not yet released. 
 ## Required owner decisions before implementation
 
 1. **Release versioning:** choose the first non-SNAPSHOT release version, update the root and every module parent version together, and create a matching `v<version>` GitHub Release. The workflow fails closed on a mismatch.
-2. **Package access:** decide whether the package should remain private/internal or be made public in GitHub Packages, and grant consuming repositories package access where appropriate.
-3. **Consumer verification:** configure Wayang and Console with authenticated GitHub Packages access, then run clean builds against the exact published coordinates. Do not claim compatibility before those builds pass.
+2. **Package visibility (decision recorded):** the owner selected public visibility. After the first successful release creates the package, an owner/admin must set it to Public in GitHub Packages settings and verify the public package page. The release workflow intentionally does not request package-administration permissions.
+3. **Consumer verification:** configure Wayang and Console with authenticated GitHub Packages Maven access, then run clean builds against the exact published coordinates. Do not claim compatibility before those builds pass.
 4. **Future Maven Central metadata:** before a Central release, confirm the exact publisher/developer identity and contact metadata; do not invent a personal or corporate identity.
 
 ## Interim GitHub Packages implementation
@@ -35,7 +35,8 @@ The repository README explicitly says the Maven artifacts are not yet released. 
 - The workflow grants `packages: write` only to the publish job. It does not run for pull requests and stores no long-lived publish token.
 - The testkit module remains in the reactor but is excluded from deployment through `maven.deploy.skip=true`. The production artifacts are model, plugin-manifest, plugin-package and worker-process.
 - GitHub Packages supports Maven SNAPSHOT versions, but this workflow intentionally publishes only immutable non-SNAPSHOT release versions. Do not create a release until the POM version/tag are aligned.
-- Consumers must authenticate to GitHub Packages. For local/cross-repository use, a personal access token (classic) with `read:packages` is required unless the consuming repository has been granted package access and can use its own workflow token.
+- The owner-selected target visibility is public. GitHub Packages visibility must be changed to Public in package settings after the first successful publication creates the package; this is an owner/admin action and is not part of the least-privilege release workflow.
+- Maven consumers must still authenticate to GitHub Packages, even for a public package. For local/cross-repository use, a personal access token (classic) with `read:packages` is required unless the consuming repository has been granted package access and can use its own workflow token.
 - The GitHub Packages workflow is configured but not yet exercised; no package publication or Wayang/Console consumer compatibility is claimed.
 - Keep Maven Central as a later distribution option. Add developer metadata, source/Javadoc attachments, release-only signing and Sonatype Central Publisher configuration only when the project owner approves a public Central release.
 
@@ -58,5 +59,6 @@ This audit does not publish any artifact, prove package visibility/access settin
 - [x] PR CI and release publication are separate; release publication depends on full reusable Maven/schema CI and has narrowly scoped `packages: write`.
 - [ ] First non-SNAPSHOT release is published to GitHub Packages with a matching `v<version>` tag.
 - [ ] Wayang and Console resolve and build/test against the exact published GitHub Packages artifacts.
-- [ ] Review package visibility and grant cross-repository read access.
+- [x] Owner selects public package visibility; set it to Public after first publication and verify the package page.
+- [ ] Grant cross-repository package read access and verify authenticated Maven resolution.
 - [ ] Revisit Maven Central after publisher identity, source/Javadoc, signing and Central Portal setup are approved.
