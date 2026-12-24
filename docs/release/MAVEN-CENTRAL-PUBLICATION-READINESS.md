@@ -13,7 +13,7 @@ The repository README explicitly says the Maven artifacts are not yet released. 
 | Area | Current state | Consequence |
 |---|---|---|
 | Coordinates/version | `tech.kayys.wayang:wayang-core-parent:0.1.0-SNAPSHOT` | No immutable release coordinate exists yet. |
-| Modules | Parent reactor contains model, plugin-manifest, plugin-package, plugin-package-testkit, and worker-process modules. The testkit now sets `maven.deploy.skip=true`. | Four production modules are deployed; the publisher testkit remains buildable/testable but is not published. |
+| Modules | Parent reactor contains model, plugin-manifest, plugin-package, plugin-package-testkit, and worker-process modules. The testkit now sets `maven.deploy.skip=true`. | Four production modules are configured for deployment; the publisher testkit remains buildable/testable but is excluded. |
 | License | Apache License 2.0 selected; canonical `LICENSE` text added and parent POM declares the license. No `NOTICE` file is currently present. | License decision is recorded; review third-party attribution obligations before adding a NOTICE file. |
 | POM metadata | Parent POM now includes project URL, Apache-2.0 license metadata and SCM connection/developer-connection/URL. Developer identity metadata is still absent. | Add a developer block only after the owner confirms the exact legal/project identity and contact details. |
 | Release plugins | Maven Deploy Plugin 3.1.3 is configured with `deployAtEnd=true`; GitHub Packages is declared in `distributionManagement`. No Central Publisher plugin or signing profile is configured. | GitHub Packages publication is configured; Maven Central signing and publication remain deferred. |
@@ -23,11 +23,10 @@ The repository README explicitly says the Maven artifacts are not yet released. 
 
 ## Required owner decisions before implementation
 
-1. **License:** choose the project license and add the full corresponding `LICENSE` text. Do not infer Apache-2.0 or another license from dependency choices or ecosystem convention.
-2. **Publisher identity:** confirm the legal/project developer name, organization URL, and contact metadata appropriate for the public POM. Do not invent a personal or corporate identity.
-3. **Artifact publication scope:** decide whether `wayang-core-plugin-package-testkit` is published to Central or remains test-only; review all transitive dependency scopes and API surfaces for every published module.
-4. **Release versioning:** choose the first release version and tag convention; preserve a single aligned reactor version and ensure the tag's POMs are non-SNAPSHOT.
-5. **Credentials and signing:** provision Sonatype Central Portal user-token secrets and a signing key/passphrase in the repository's protected release environment. Never put credentials or private keys in repository files.
+1. **Release versioning:** choose the first non-SNAPSHOT release version, update the root and every module parent version together, and create a matching `v<version>` GitHub Release. The workflow fails closed on a mismatch.
+2. **Package access:** decide whether the package should remain private/internal or be made public in GitHub Packages, and grant consuming repositories package access where appropriate.
+3. **Consumer verification:** configure Wayang and Console with authenticated GitHub Packages access, then run clean builds against the exact published coordinates. Do not claim compatibility before those builds pass.
+4. **Future Maven Central metadata:** before a Central release, confirm the exact publisher/developer identity and contact metadata; do not invent a personal or corporate identity.
 
 ## Interim GitHub Packages implementation
 
