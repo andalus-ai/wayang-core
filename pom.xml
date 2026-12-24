@@ -8,6 +8,19 @@
   <packaging>pom</packaging>
   <name>Wayang Core</name>
   <description>Host-neutral contracts and reusable libraries for the Wayang ecosystem.</description>
+  <url>https://github.com/andalus-ai/wayang-core</url>
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+  <scm>
+    <connection>scm:git:https://github.com/andalus-ai/wayang-core.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/andalus-ai/wayang-core.git</developerConnection>
+    <url>https://github.com/andalus-ai/wayang-core</url>
+  </scm>
   <modules>
     <module>wayang-core-model</module>
     <module>wayang-core-plugin-manifest</module>
