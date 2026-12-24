@@ -100,8 +100,9 @@
 
 - [x] Audit Maven Central publication readiness and record source-backed blockers/owner decisions in [MAVEN-CENTRAL-PUBLICATION-READINESS.md](release/MAVEN-CENTRAL-PUBLICATION-READINESS.md).
 - [x] Select Apache License 2.0, add the canonical `LICENSE` text, and declare license, project URL and SCM metadata in the parent POM.
-- [x] Configure GitHub Packages as the interim Maven distribution channel, with release-tag/version validation, full Maven/schema CI as a reusable prerequisite, least-privilege `GITHUB_TOKEN` publication, and explicit exclusion of the publisher testkit. No package has been published yet.
-- [ ] Verify first GitHub Packages publication from a non-SNAPSHOT GitHub Release and resolve the artifacts from clean Wayang and Console builds.
+- [x] Configure GitHub Packages as the interim Maven distribution channel, with release-tag/version validation, full Maven/schema CI as a reusable prerequisite, least-privilege `GITHUB_TOKEN` publication, and explicit exclusion of the publisher testkit. Owner-selected package visibility: public. No package has been published yet.
+- [ ] Publish the first non-SNAPSHOT GitHub Release; set the created package visibility to Public in GitHub Packages settings and verify its public package page.
+- [ ] Resolve the artifacts from clean Wayang and Console builds using authenticated Maven access.
 - [ ] Revisit Maven Central publication after consumer compatibility and public release metadata are ready.
 
 ## Release gates
