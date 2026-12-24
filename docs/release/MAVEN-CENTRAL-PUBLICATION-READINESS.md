@@ -1,6 +1,6 @@
 # Maven Central publication readiness audit
 
-> Status: blocked; source-backed readiness audit, not a publication configuration or release approval.
+> Status: partially unblocked; Apache License 2.0 is selected and recorded. Maven Central publication remains blocked pending publisher metadata, artifact scope, release automation and protected credentials.
 
 ## Executive finding
 
@@ -14,8 +14,8 @@ The repository README explicitly says the Maven artifacts are not yet released. 
 |---|---|---|
 | Coordinates/version | `tech.kayys.wayang:wayang-core-parent:0.1.0-SNAPSHOT` | No immutable release coordinate exists yet. |
 | Modules | Parent reactor contains model, plugin-manifest, plugin-package, plugin-package-testkit, and worker-process modules. | Decide which modules are public runtime artifacts and which are test-only before publishing the reactor. |
-| License | No tracked root `LICENSE` or `NOTICE` file was present in the inspected `main` tree. | License cannot be guessed or declared in POM metadata until the project owner chooses and adds the actual license text. |
-| POM metadata | Root POM currently has only modelVersion, groupId, artifactId, version, packaging, name and description. | Add `url`, `licenses`, `developers`, and `scm` only after confirming their exact values. |
+| License | Apache License 2.0 selected; canonical `LICENSE` text added and parent POM declares the license. No `NOTICE` file is currently present. | License decision is recorded; review third-party attribution obligations before adding a NOTICE file. |
+| POM metadata | Parent POM now includes project URL, Apache-2.0 license metadata and SCM connection/developer-connection/URL. Developer identity metadata is still absent. | Add a developer block only after the owner confirms the exact legal/project identity and contact details. |
 | Release plugins | No `central-publishing-maven-plugin`, sources/javadoc attachment, or signing configuration found in the root POM. | A release profile and repeatable publication workflow still need design and verification. |
 | Workflow | `.github/workflows/maven.yml` verifies the Maven reactor and schemas on pushes/PRs; it does not publish. | Publication should be a separate protected release workflow, not part of ordinary CI. |
 | GitHub Releases | The repository's releases endpoint returned an empty list during this audit. | No existing release/tag process was available to reuse. |
@@ -31,7 +31,7 @@ The repository README explicitly says the Maven artifacts are not yet released. 
 
 ## Recommended implementation once decisions are confirmed
 
-- Add complete parent POM metadata (`url`, license, developer, SCM) and preserve the current Java 17 baseline.
+- Keep parent POM metadata complete: project URL, Apache-2.0 license and SCM are now recorded; add developer metadata only after owner confirmation. Preserve the current Java 17 baseline.
 - Attach source and Javadoc JARs for every published module; make Javadoc generation part of release verification so missing public API documentation is fixed before deployment.
 - Configure artifact signing only in an explicit release profile, not ordinary `mvn verify`.
 - Use Sonatype's current `central-publishing-maven-plugin` with a server ID mapped to protected GitHub Actions secrets. Do not use the retired OSSRH deployment flow.
@@ -51,7 +51,7 @@ This audit does not change the POM, choose a license, create signing material, c
 
 ## Acceptance criteria
 
-- [ ] Project owner confirms license and adds its exact license text.
+- [x] Project owner selects Apache License 2.0; canonical license text and parent POM declaration are committed.
 - [ ] Project owner confirms publisher/developer metadata and release coordinates.
 - [ ] Public artifact set and testkit publication policy are approved.
 - [ ] POM metadata, source/Javadoc attachments and release-only signing are verified locally.
