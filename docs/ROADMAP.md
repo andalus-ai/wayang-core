@@ -98,5 +98,7 @@
 - [ ] Prove a composite capability reuses atomic contributions through deterministic dependency resolution.
 - [ ] Integrate package/contribution/artifact closure into the existing publisher and lock/provenance pipeline.
 
+- [x] Audit Maven Central publication readiness and record source-backed blockers/owner decisions in [MAVEN-CENTRAL-PUBLICATION-READINESS.md](release/MAVEN-CENTRAL-PUBLICATION-READINESS.md). This is an audit only; no license, credentials, signing key, publication workflow, or release has been invented or configured.
+
 ## Release gates
 A Core release is not ready merely because code compiles. Require API/schema review; unit and schema conformance tests; compatibility fixtures against the previous supported release; consumer build/test verification in Wayang and Console; migration notes and compatibility matrix; artifact checksums, SBOM and provenance.
