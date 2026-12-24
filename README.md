@@ -87,7 +87,7 @@ See [schema governance](docs/schemas/SCHEMA-GOVERNANCE.md) before changing a sch
 
 ## Interim Maven package distribution
 
-The initial published artifact channel is **GitHub Packages** at
+The selected interim artifact channel is **GitHub Packages** at
 `https://maven.pkg.github.com/andalus-ai/wayang-core`. A published GitHub Release
 triggers the dedicated publication workflow after the complete Maven and schema CI
 workflow succeeds. Release tags must use `v<root-POM-version>`, and the root and
