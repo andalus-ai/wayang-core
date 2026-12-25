@@ -5,7 +5,7 @@
 ## C0 — Repository and architecture foundation
 - [x] Establish shared Core repository and ownership boundary.
 - [x] Define dependency direction and initial contract families.
-- [ ] Add contribution guide, license policy and release policy.
+- [ ] Add contribution guide and release policy. Apache License 2.0 is now selected and recorded in `LICENSE` and the root POM; repository-wide third-party notice/inbound contribution policy still needs review.
 - [ ] Record ADR for artifact coordinates, Java baseline and schema tooling.
 
 ## C1 — Contract inventory and extraction plan
@@ -97,6 +97,13 @@
 - [ ] Prove one Aljabr-backed operator and one external-system connector against supported JDK profiles.
 - [ ] Prove a composite capability reuses atomic contributions through deterministic dependency resolution.
 - [ ] Integrate package/contribution/artifact closure into the existing publisher and lock/provenance pipeline.
+
+- [x] Audit Maven Central publication readiness and record source-backed blockers/owner decisions in [MAVEN-CENTRAL-PUBLICATION-READINESS.md](release/MAVEN-CENTRAL-PUBLICATION-READINESS.md).
+- [x] Select Apache License 2.0, add the canonical `LICENSE` text, and declare license, project URL and SCM metadata in the parent POM.
+- [x] Configure GitHub Packages as the interim Maven distribution channel, with release-tag/version validation, full Maven/schema CI as a reusable prerequisite, least-privilege `GITHUB_TOKEN` publication, and explicit exclusion of the publisher testkit. Owner-selected package visibility: public. No package has been published yet.
+- [ ] Publish the first non-SNAPSHOT GitHub Release; set the created package visibility to Public in GitHub Packages settings and verify its public package page.
+- [ ] Resolve the artifacts from clean Wayang and Console builds using authenticated Maven access.
+- [ ] Revisit Maven Central publication after consumer compatibility and public release metadata are ready.
 
 ## Release gates
 A Core release is not ready merely because code compiles. Require API/schema review; unit and schema conformance tests; compatibility fixtures against the previous supported release; consumer build/test verification in Wayang and Console; migration notes and compatibility matrix; artifact checksums, SBOM and provenance.
