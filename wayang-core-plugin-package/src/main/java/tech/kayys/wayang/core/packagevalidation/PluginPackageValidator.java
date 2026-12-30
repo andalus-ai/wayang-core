@@ -75,30 +75,45 @@ public final class PluginPackageValidator {
     }
 
     public PackageValidationResult validate(Path archive) {
+        return validateDetailed(archive).validation();
+    }
+
+    /**
+     * Validates the archive and returns the SHA-256 digest of the exact embedded
+     * manifest bytes. The digest is available only for a fully valid package.
+     */
+    public PluginPackageValidationReport validateDetailed(Path archive) {
         List<PackageValidationDiagnostic> diagnostics = new ArrayList<>();
         if (archive == null) {
             add(diagnostics, "PACKAGE_PATH_REQUIRED", "Package archive path is required", null, null);
-            return new PackageValidationResult(null, diagnostics);
+            return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
         }
         try {
             if (Files.isSymbolicLink(archive) || !Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
                 add(diagnostics, "PACKAGE_NOT_REGULAR_FILE", "Package must be a regular, non-symbolic-link file", null, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
-            long archiveBytes = Files.size(archive);
-            if (archiveBytes > limits.maxArchiveBytes()) {
-                add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED", "Compressed archive exceeds the configured byte limit", null, null);
-                return new PackageValidationResult(null, diagnostics);
+            // NOFOLLOW_LINKS is applied to the actual open, not just the earlier path check.
+            // Every subsequent ZIP-library and raw-header read uses this same file handle.
+            try (FileChannel channel = FileChannel.open(
+                    archive, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+                long archiveBytes = channel.size();
+                if (archiveBytes > limits.maxArchiveBytes()) {
+                    add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED",
+                            "Compressed archive exceeds the configured byte limit", null, null);
+                    return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
+                }
+                return validateZip(channel, diagnostics);
             }
-            return validateZip(archive, diagnostics);
         } catch (IOException | RuntimeException ex) {
             add(diagnostics, "ARCHIVE_INVALID", "Archive could not be safely inspected: " + safeMessage(ex), null, null);
-            return new PackageValidationResult(null, diagnostics);
+            return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
         }
     }
 
-    private PackageValidationResult validateZip(Path archive, List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
+    private PluginPackageValidationReport validateZip(FileChannel channel,
+                                                List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        try (ZipFile zip = ZipFile.builder().setSeekableByteChannel(channel).get()) {
             List<ZipArchiveEntry> entries = new ArrayList<>();
             Map<String, ZipArchiveEntry> byName = new HashMap<>();
             Enumeration<ZipArchiveEntry> enumeration = zip.getEntries();
@@ -106,7 +121,7 @@ public final class PluginPackageValidator {
                 ZipArchiveEntry entry = enumeration.nextElement();
                 if (entries.size() >= limits.maxEntries()) {
                     add(diagnostics, "ENTRY_COUNT_LIMIT_EXCEEDED", "Archive contains more entries than the configured limit", null, null);
-                    return new PackageValidationResult(null, diagnostics);
+                    return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
                 }
                 entries.add(entry);
                 String name = entry.getName();
@@ -128,9 +143,9 @@ public final class PluginPackageValidator {
                     add(diagnostics, "UNSUPPORTED_COMPRESSION_METHOD", "Only STORED and DEFLATED ZIP entries are supported", name, null);
                 }
             }
-            long centralDirectoryStart = inspectCentralDirectory(archive, entries, diagnostics);
+            long centralDirectoryStart = inspectCentralDirectory(channel, entries, diagnostics);
             if (centralDirectoryStart < 0 || hasErrors(diagnostics)) {
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             if (!entries.isEmpty()) {
                 long firstLocalHeader = entries.stream().mapToLong(ZipArchiveEntry::getLocalHeaderOffset).min().orElse(-1L);
@@ -140,31 +155,31 @@ public final class PluginPackageValidator {
                             null, null);
                 }
             }
-            validateLocalHeaders(archive, entries, centralDirectoryStart, diagnostics);
-            if (hasErrors(diagnostics)) return new PackageValidationResult(null, diagnostics);
+            validateLocalHeaders(channel, entries, centralDirectoryStart, diagnostics);
+            if (hasErrors(diagnostics)) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
 
             ZipArchiveEntry indexEntry = byName.get(INDEX_PATH);
             if (indexEntry == null) {
                 add(diagnostics, "PACKAGE_INDEX_MISSING", "Archive must contain " + INDEX_PATH, INDEX_PATH, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             byte[] indexBytes = readBounded(zip, indexEntry, limits.maxIndexBytes(), "INDEX_SIZE_LIMIT_EXCEEDED", diagnostics);
-            if (indexBytes == null) return new PackageValidationResult(null, diagnostics);
+            if (indexBytes == null) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             JsonNode indexJson;
             try {
                 indexJson = mapper.readTree(indexBytes);
             } catch (IOException ex) {
                 add(diagnostics, "PACKAGE_INDEX_INVALID_JSON", "Package index is not valid JSON", INDEX_PATH, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             List<Error> schemaErrors = indexSchema.validate(mapper.writeValueAsString(indexJson), InputFormat.JSON);
             for (Error error : schemaErrors) {
                 add(diagnostics, "PACKAGE_INDEX_SCHEMA_VIOLATION", "Package index does not match the v1 schema: " + error.getMessage(), INDEX_PATH, null);
             }
-            if (!schemaErrors.isEmpty()) return new PackageValidationResult(null, diagnostics);
+            if (!schemaErrors.isEmpty()) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
 
             PluginPackageIndex index = toIndex(indexJson, diagnostics);
-            if (index == null) return new PackageValidationResult(null, diagnostics);
+            if (index == null) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             validateIndexPaths(index, diagnostics);
 
             Set<String> declared = new HashSet<>();
@@ -177,10 +192,11 @@ public final class PluginPackageValidator {
             for (String undeclared : actual) {
                 if (!declared.contains(undeclared)) add(diagnostics, "UNDECLARED_ARCHIVE_FILE", "Archive contains a file not declared in the package index", undeclared, null);
             }
-            if (hasErrors(diagnostics)) return new PackageValidationResult(index, diagnostics);
+            if (hasErrors(diagnostics)) return new PluginPackageValidationReport(new PackageValidationResult(index, diagnostics), null);
 
             long totalBytes = 0;
             byte[] manifestBytes = null;
+            String manifestDigest = null;
             for (PluginPackageIndex.FileEntry file : index.files()) {
                 ZipArchiveEntry entry = byName.get(file.path());
                 if (entry.getSize() >= 0 && entry.getSize() != file.size()) {
@@ -213,7 +229,10 @@ public final class PluginPackageValidator {
                         || compressed > 0 && (double) streamed.size() / compressed > limits.maxCompressionRatio()) {
                     add(diagnostics, "COMPRESSION_RATIO_LIMIT_EXCEEDED", "File exceeds the configured compression-ratio limit", file.path(), null);
                 }
-                if (file.path().equals(index.manifestPath())) manifestBytes = streamed.captured();
+                if (file.path().equals(index.manifestPath())) {
+                    manifestBytes = streamed.captured();
+                    manifestDigest = "sha256:" + streamed.sha256();
+                }
             }
             if (manifestBytes != null && !hasErrors(diagnostics)) {
                 try {
@@ -229,7 +248,8 @@ public final class PluginPackageValidator {
                     add(diagnostics, "EMBEDDED_MANIFEST_INVALID", "Embedded plugin manifest failed JSON, schema or semantic validation: " + safeMessage(ex), index.manifestPath(), null);
                 }
             }
-            return new PackageValidationResult(index, diagnostics);
+            PackageValidationResult validation = new PackageValidationResult(index, diagnostics);
+            return new PluginPackageValidationReport(validation, validation.isValid() ? manifestDigest : null);
         }
     }
 
@@ -239,10 +259,9 @@ public final class PluginPackageValidator {
      * Commons Compress resolves local data offsets, but package validation also
      * requires the local and central names, flags, methods, CRCs and sizes to agree.
      */
-    private long inspectCentralDirectory(Path archive, List<ZipArchiveEntry> entries,
+    private long inspectCentralDirectory(FileChannel channel, List<ZipArchiveEntry> entries,
                                           List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
-            long archiveSize = channel.size();
+        long archiveSize = channel.size();
             if (archiveSize < 22) {
                 add(diagnostics, "ARCHIVE_END_RECORD_INVALID",
                         "ZIP archive is too short to contain an end-of-central-directory record", null, null);
@@ -385,9 +404,8 @@ public final class PluginPackageValidator {
                         "Central-directory offset does not match its physical archive position", null, null);
                 return -1;
             }
-            validateCentralDirectoryRecords(channel, centralStart, centralEnd, entries, diagnostics);
-            return centralStart;
-        }
+        validateCentralDirectoryRecords(channel, centralStart, centralEnd, entries, diagnostics);
+        return centralStart;
     }
 
     private void validateCentralDirectoryRecords(FileChannel channel, long centralStart, long centralEnd,
@@ -556,15 +574,14 @@ public final class PluginPackageValidator {
         return Integer.toUnsignedLong(value.getInt());
     }
 
-    private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries, long centralDirectoryStart,
+    private void validateLocalHeaders(FileChannel channel, List<ZipArchiveEntry> entries, long centralDirectoryStart,
                                       List<PackageValidationDiagnostic> diagnostics) throws IOException {
         Set<Long> localOffsets = new HashSet<>();
         Map<Long, Long> entryEndOffsets = new HashMap<>();
         List<ZipArchiveEntry> ordered = new ArrayList<>(entries);
         ordered.sort(java.util.Comparator.comparingLong(ZipArchiveEntry::getLocalHeaderOffset));
 
-        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
-            for (ZipArchiveEntry entry : ordered) {
+        for (ZipArchiveEntry entry : ordered) {
                 long offset = entry.getLocalHeaderOffset();
                 if (!localOffsets.add(offset)) {
                     add(diagnostics, "DUPLICATE_LOCAL_HEADER_OFFSET",
@@ -666,7 +683,6 @@ public final class PluginPackageValidator {
                     }
                     entryEndOffsets.put(offset, descriptorEnd >= 0 ? descriptorEnd : centralDirectoryStart);
                 }
-            }
         }
 
         for (int i = 0; i < ordered.size(); i++) {

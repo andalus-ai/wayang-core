@@ -1,7 +1,9 @@
 package tech.kayys.wayang.core.packagevalidation;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -13,6 +15,7 @@ import java.util.HexFormat;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -40,6 +43,67 @@ class PluginPackageValidatorTest {
         var result = new PluginPackageValidator().validate(archive);
         assertTrue(result.isValid(), result.diagnostics().toString());
         assertTrue(result.index().files().size() == 2);
+    }
+
+    @Test
+    void detailedValidationExposesExactEmbeddedManifestDigestOnlyForValidPackages() throws Exception {
+        PluginPackageValidator validator = new PluginPackageValidator();
+        var valid = validator.validateDetailed(
+                packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false));
+
+        assertTrue(valid.isValid(), valid.diagnostics().toString());
+        assertEquals("sha256:" + sha256(MANIFEST), valid.manifestDigest());
+        assertEquals("acme.csv-tools", valid.index().pluginId());
+
+        var invalid = validator.validateDetailed(
+                packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", true));
+        assertFalse(invalid.isValid());
+        assertNull(invalid.manifestDigest());
+    }
+
+    @Test
+    void rejectsSymbolicLinkPackagePath() throws Exception {
+        Path target = packageArchive("acme.csv-tools", "1.2.3", "payload/readme.txt", false);
+        Path symbolicLink = temporaryDirectory.resolve("plugin-link.zip");
+        try {
+            Files.createSymbolicLink(symbolicLink, target);
+        } catch (java.io.IOException | UnsupportedOperationException | SecurityException ex) {
+            Assumptions.abort("Symbolic links are unavailable to this test process: " + ex.getClass().getSimpleName());
+        }
+
+        var result = new PluginPackageValidator().validate(symbolicLink);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("PACKAGE_NOT_REGULAR_FILE")),
+                result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsDirectoryPackagePath() throws Exception {
+        var result = new PluginPackageValidator().validate(temporaryDirectory);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("PACKAGE_NOT_REGULAR_FILE")),
+                result.diagnostics().toString());
+    }
+
+    @Test
+    void rejectsDanglingSymbolicLinkPackagePath() throws Exception {
+        Path symbolicLink = temporaryDirectory.resolve("dangling-plugin-link.zip");
+        try {
+            Files.createSymbolicLink(symbolicLink, temporaryDirectory.resolve("missing-target.zip"));
+        } catch (java.io.IOException | UnsupportedOperationException | SecurityException ex) {
+            Assumptions.abort("Symbolic links are unavailable to this test process: " + ex.getClass().getSimpleName());
+        }
+
+        var result = new PluginPackageValidator().validate(symbolicLink);
+
+        assertFalse(result.isValid());
+        assertTrue(result.diagnostics().stream()
+                .anyMatch(d -> d.code().equals("PACKAGE_NOT_REGULAR_FILE")),
+                result.diagnostics().toString());
     }
 
     @Test

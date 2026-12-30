@@ -5,7 +5,7 @@
 ## C0 — Repository and architecture foundation
 - [x] Establish shared Core repository and ownership boundary.
 - [x] Define dependency direction and initial contract families.
-- [ ] Add contribution guide, license policy and release policy.
+- [ ] Add contribution guide and release policy. Apache License 2.0 is now selected and recorded in `LICENSE` and the root POM; repository-wide third-party notice/inbound contribution policy still needs review.
 - [ ] Record ADR for artifact coordinates, Java baseline and schema tooling.
 
 ## C1 — Contract inventory and extraction plan
@@ -51,7 +51,11 @@
 - [x] Define the plugin package envelope, archive layout, inventory/digest semantics and non-executing validation boundary ([ADR-0007](adr/ADR-0007-plugin-package-envelope.md), [contract](plugin-package-contract.md)).
 - [x] Add the v1 package-index schema, bounded ZIP inspection, file inventory/digest checks and embedded manifest validation with baseline package tests (experimental; signing, provenance, installation and activation remain out of scope).
 - [x] Complete M1.17 ZIP64 unsigned-value boundaries: reject high-bit 64-bit EOCD counts, central-directory sizes/offsets and per-entry sizes/local-header offsets that exceed Java's non-negative `long` range; raw archive mutation tests and documentation added; full Java 17 Maven/schema CI passed (PR #43; run #50483581078).
-- [ ] Complete M1.18 bounded-stream arithmetic hardening: use subtraction-based remaining-capacity checks for decompression counters and bounded index reads, fail closed on zero-progress file-channel reads, enforce index compression ratio for zero-compressed/non-empty data, and test configured index/manifest limits. Full Maven/schema CI pending.
+- [x] Complete M1.18 bounded-stream arithmetic hardening: use subtraction-based remaining-capacity checks for decompression counters and bounded index reads, fail closed on zero-progress file-channel reads, enforce index compression ratio for zero-compressed/non-empty data, and test configured index/manifest limits; full Java 17 Maven/schema CI passed (PR #44 head; run #50553959547; changes are not merged to main).
+- [x] Complete M1.19 single-handle archive validation: open with NOFOLLOW_LINKS, use one FileChannel for Commons Compress and raw ZIP inspection, and document the concurrent in-place mutation limitation; PR #45 implementation plus PR #46 compilation correction passed full Java 17 Maven/schema CI (run #50599706741). PR #45 was merged before its failing CI was corrected; PR #46 supplied the corrective compile fix and is now merged.
+- [x] Complete M1.20 filesystem conformance: run the Java 17 Maven reactor on Linux, macOS and Windows; cover directory, live-symlink and dangling-symlink package paths; preserve sample fixture bytes with Git attributes; symlink-specific tests abort only when the host cannot create symlinks. PR #48 is merged; all three OS jobs passed in run [#50617253965](https://github.com/andalus-ai/wayang-core/actions/runs/50617253965). Schema fixture checks are Linux-only by workflow design. This does not prevent concurrent in-place writes.
+- [x] Complete M1.21 source audit and immutable-staging boundary decision ([ADR-0008](adr/ADR-0008-immutable-plugin-package-staging.md)): confirm that the current Path validator does not own or retain a staged artifact; specify host-owned staging, sealing, digest handoff, lifecycle and conformance requirements. Design/documentation only; no immutable staging implementation or mutation-resistance guarantee is claimed.
+- [x] Add an additive detailed package-validation report exposing the exact embedded manifest byte digest only for fully valid archives; retain `validate(Path)` and `PackageValidationResult` compatibility. API/ADR/tests are implemented on branch `feat/plugin-package-manifest-digest-api-m1-22`; not yet released or consumer-verified (ADR-0009).
 - [ ] Preserve Wayang ServiceLoader compatibility during migration.
 
 ## C4 — Management contracts
@@ -93,6 +97,13 @@
 - [ ] Prove one Aljabr-backed operator and one external-system connector against supported JDK profiles.
 - [ ] Prove a composite capability reuses atomic contributions through deterministic dependency resolution.
 - [ ] Integrate package/contribution/artifact closure into the existing publisher and lock/provenance pipeline.
+
+- [x] Audit Maven Central publication readiness and record source-backed blockers/owner decisions in [MAVEN-CENTRAL-PUBLICATION-READINESS.md](release/MAVEN-CENTRAL-PUBLICATION-READINESS.md).
+- [x] Select Apache License 2.0, add the canonical `LICENSE` text, and declare license, project URL and SCM metadata in the parent POM.
+- [x] Configure GitHub Packages as the interim Maven distribution channel, with release-tag/version validation, full Maven/schema CI as a reusable prerequisite, least-privilege `GITHUB_TOKEN` publication, and explicit exclusion of the publisher testkit. Owner-selected package visibility: public. No package has been published yet.
+- [ ] Publish the first non-SNAPSHOT GitHub Release; set the created package visibility to Public in GitHub Packages settings and verify its public package page.
+- [ ] Resolve the artifacts from clean Wayang and Console builds using authenticated Maven access.
+- [ ] Revisit Maven Central publication after consumer compatibility and public release metadata are ready.
 
 ## Release gates
 A Core release is not ready merely because code compiles. Require API/schema review; unit and schema conformance tests; compatibility fixtures against the previous supported release; consumer build/test verification in Wayang and Console; migration notes and compatibility matrix; artifact checksums, SBOM and provenance.
