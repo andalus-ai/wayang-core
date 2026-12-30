@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 
@@ -39,6 +40,34 @@ class WorkerProcessCancellationTest {
             WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
             assertEquals(WorkerProcessCancellationResult.NOT_CANCELLED, handle.cancel(Duration.ofSeconds(2)));
             assertTrue(handle.isDone());
+            assertEquals(WorkerProcessSessionState.READY, session.state());
+        }
+    }
+
+    @Test
+    void ordinaryWorkerFailureIsNotMisclassifiedAsCancellation() throws Exception {
+        try (WorkerProcessSession session = ready("failure")) {
+            WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
+
+            assertEquals(WorkerProcessCancellationResult.NOT_CANCELLED, handle.cancel(Duration.ofSeconds(2)));
+
+            WorkerProcessInvocationResult result = handle.await();
+            assertFalse(result.succeeded());
+            assertEquals("IMPLEMENTATION_FAILED", result.errorCode());
+            assertEquals(WorkerProcessSessionState.READY, session.state());
+        }
+    }
+
+    @Test
+    void callerWaitTimeoutDoesNotCancelTheRunningInvocation() throws Exception {
+        try (WorkerProcessSession session = ready("slow-success")) {
+            WorkerProcessInvocationHandle handle = new WorkerProcessInvoker().start(session, expected(), request());
+
+            assertThrows(TimeoutException.class, () -> handle.await(Duration.ofMillis(50)));
+            assertFalse(handle.isDone());
+
+            WorkerProcessInvocationResult result = handle.await();
+            assertTrue(result.succeeded());
             assertEquals(WorkerProcessSessionState.READY, session.state());
         }
     }
