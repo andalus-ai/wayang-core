@@ -1,0 +1,3 @@
+# Sample plugin-package fixtures are byte-exact inputs to digest and archive conformance tests.
+# Do not let core.autocrlf rewrite their payload bytes on Windows checkouts.
+samples/** -text

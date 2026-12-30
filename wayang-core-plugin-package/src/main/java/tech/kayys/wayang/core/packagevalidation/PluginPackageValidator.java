@@ -75,30 +75,45 @@ public final class PluginPackageValidator {
     }
 
     public PackageValidationResult validate(Path archive) {
+        return validateDetailed(archive).validation();
+    }
+
+    /**
+     * Validates the archive and returns the SHA-256 digest of the exact embedded
+     * manifest bytes. The digest is available only for a fully valid package.
+     */
+    public PluginPackageValidationReport validateDetailed(Path archive) {
         List<PackageValidationDiagnostic> diagnostics = new ArrayList<>();
         if (archive == null) {
             add(diagnostics, "PACKAGE_PATH_REQUIRED", "Package archive path is required", null, null);
-            return new PackageValidationResult(null, diagnostics);
+            return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
         }
         try {
             if (Files.isSymbolicLink(archive) || !Files.isRegularFile(archive, LinkOption.NOFOLLOW_LINKS)) {
                 add(diagnostics, "PACKAGE_NOT_REGULAR_FILE", "Package must be a regular, non-symbolic-link file", null, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
-            long archiveBytes = Files.size(archive);
-            if (archiveBytes > limits.maxArchiveBytes()) {
-                add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED", "Compressed archive exceeds the configured byte limit", null, null);
-                return new PackageValidationResult(null, diagnostics);
+            // NOFOLLOW_LINKS is applied to the actual open, not just the earlier path check.
+            // Every subsequent ZIP-library and raw-header read uses this same file handle.
+            try (FileChannel channel = FileChannel.open(
+                    archive, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
+                long archiveBytes = channel.size();
+                if (archiveBytes > limits.maxArchiveBytes()) {
+                    add(diagnostics, "ARCHIVE_SIZE_LIMIT_EXCEEDED",
+                            "Compressed archive exceeds the configured byte limit", null, null);
+                    return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
+                }
+                return validateZip(channel, diagnostics);
             }
-            return validateZip(archive, diagnostics);
         } catch (IOException | RuntimeException ex) {
             add(diagnostics, "ARCHIVE_INVALID", "Archive could not be safely inspected: " + safeMessage(ex), null, null);
-            return new PackageValidationResult(null, diagnostics);
+            return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
         }
     }
 
-    private PackageValidationResult validateZip(Path archive, List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try (ZipFile zip = new ZipFile(archive.toFile())) {
+    private PluginPackageValidationReport validateZip(FileChannel channel,
+                                                List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        try (ZipFile zip = ZipFile.builder().setSeekableByteChannel(channel).get()) {
             List<ZipArchiveEntry> entries = new ArrayList<>();
             Map<String, ZipArchiveEntry> byName = new HashMap<>();
             Enumeration<ZipArchiveEntry> enumeration = zip.getEntries();
@@ -106,7 +121,7 @@ public final class PluginPackageValidator {
                 ZipArchiveEntry entry = enumeration.nextElement();
                 if (entries.size() >= limits.maxEntries()) {
                     add(diagnostics, "ENTRY_COUNT_LIMIT_EXCEEDED", "Archive contains more entries than the configured limit", null, null);
-                    return new PackageValidationResult(null, diagnostics);
+                    return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
                 }
                 entries.add(entry);
                 String name = entry.getName();
@@ -128,9 +143,9 @@ public final class PluginPackageValidator {
                     add(diagnostics, "UNSUPPORTED_COMPRESSION_METHOD", "Only STORED and DEFLATED ZIP entries are supported", name, null);
                 }
             }
-            long centralDirectoryStart = inspectCentralDirectory(archive, entries.size(), diagnostics);
+            long centralDirectoryStart = inspectCentralDirectory(channel, entries, diagnostics);
             if (centralDirectoryStart < 0 || hasErrors(diagnostics)) {
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             if (!entries.isEmpty()) {
                 long firstLocalHeader = entries.stream().mapToLong(ZipArchiveEntry::getLocalHeaderOffset).min().orElse(-1L);
@@ -140,31 +155,31 @@ public final class PluginPackageValidator {
                             null, null);
                 }
             }
-            validateLocalHeaders(archive, entries, centralDirectoryStart, diagnostics);
-            if (hasErrors(diagnostics)) return new PackageValidationResult(null, diagnostics);
+            validateLocalHeaders(channel, entries, centralDirectoryStart, diagnostics);
+            if (hasErrors(diagnostics)) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
 
             ZipArchiveEntry indexEntry = byName.get(INDEX_PATH);
             if (indexEntry == null) {
                 add(diagnostics, "PACKAGE_INDEX_MISSING", "Archive must contain " + INDEX_PATH, INDEX_PATH, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             byte[] indexBytes = readBounded(zip, indexEntry, limits.maxIndexBytes(), "INDEX_SIZE_LIMIT_EXCEEDED", diagnostics);
-            if (indexBytes == null) return new PackageValidationResult(null, diagnostics);
+            if (indexBytes == null) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             JsonNode indexJson;
             try {
                 indexJson = mapper.readTree(indexBytes);
             } catch (IOException ex) {
                 add(diagnostics, "PACKAGE_INDEX_INVALID_JSON", "Package index is not valid JSON", INDEX_PATH, null);
-                return new PackageValidationResult(null, diagnostics);
+                return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             }
             List<Error> schemaErrors = indexSchema.validate(mapper.writeValueAsString(indexJson), InputFormat.JSON);
             for (Error error : schemaErrors) {
                 add(diagnostics, "PACKAGE_INDEX_SCHEMA_VIOLATION", "Package index does not match the v1 schema: " + error.getMessage(), INDEX_PATH, null);
             }
-            if (!schemaErrors.isEmpty()) return new PackageValidationResult(null, diagnostics);
+            if (!schemaErrors.isEmpty()) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
 
             PluginPackageIndex index = toIndex(indexJson, diagnostics);
-            if (index == null) return new PackageValidationResult(null, diagnostics);
+            if (index == null) return new PluginPackageValidationReport(new PackageValidationResult(null, diagnostics), null);
             validateIndexPaths(index, diagnostics);
 
             Set<String> declared = new HashSet<>();
@@ -177,10 +192,11 @@ public final class PluginPackageValidator {
             for (String undeclared : actual) {
                 if (!declared.contains(undeclared)) add(diagnostics, "UNDECLARED_ARCHIVE_FILE", "Archive contains a file not declared in the package index", undeclared, null);
             }
-            if (hasErrors(diagnostics)) return new PackageValidationResult(index, diagnostics);
+            if (hasErrors(diagnostics)) return new PluginPackageValidationReport(new PackageValidationResult(index, diagnostics), null);
 
             long totalBytes = 0;
             byte[] manifestBytes = null;
+            String manifestDigest = null;
             for (PluginPackageIndex.FileEntry file : index.files()) {
                 ZipArchiveEntry entry = byName.get(file.path());
                 if (entry.getSize() >= 0 && entry.getSize() != file.size()) {
@@ -213,7 +229,10 @@ public final class PluginPackageValidator {
                         || compressed > 0 && (double) streamed.size() / compressed > limits.maxCompressionRatio()) {
                     add(diagnostics, "COMPRESSION_RATIO_LIMIT_EXCEEDED", "File exceeds the configured compression-ratio limit", file.path(), null);
                 }
-                if (file.path().equals(index.manifestPath())) manifestBytes = streamed.captured();
+                if (file.path().equals(index.manifestPath())) {
+                    manifestBytes = streamed.captured();
+                    manifestDigest = "sha256:" + streamed.sha256();
+                }
             }
             if (manifestBytes != null && !hasErrors(diagnostics)) {
                 try {
@@ -229,7 +248,8 @@ public final class PluginPackageValidator {
                     add(diagnostics, "EMBEDDED_MANIFEST_INVALID", "Embedded plugin manifest failed JSON, schema or semantic validation: " + safeMessage(ex), index.manifestPath(), null);
                 }
             }
-            return new PackageValidationResult(index, diagnostics);
+            PackageValidationResult validation = new PackageValidationResult(index, diagnostics);
+            return new PluginPackageValidationReport(validation, validation.isValid() ? manifestDigest : null);
         }
     }
 
@@ -239,10 +259,9 @@ public final class PluginPackageValidator {
      * Commons Compress resolves local data offsets, but package validation also
      * requires the local and central names, flags, methods, CRCs and sizes to agree.
      */
-    private long inspectCentralDirectory(Path archive, int actualEntryCount,
+    private long inspectCentralDirectory(FileChannel channel, List<ZipArchiveEntry> entries,
                                           List<PackageValidationDiagnostic> diagnostics) throws IOException {
-        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
-            long archiveSize = channel.size();
+        long archiveSize = channel.size();
             if (archiveSize < 22) {
                 add(diagnostics, "ARCHIVE_END_RECORD_INVALID",
                         "ZIP archive is too short to contain an end-of-central-directory record", null, null);
@@ -373,7 +392,7 @@ public final class PluginPackageValidator {
                 }
             }
 
-            if (entriesTotal != actualEntryCount || centralSize < 0 || centralOffset < 0
+            if (entriesTotal != entries.size() || centralSize < 0 || centralOffset < 0
                     || centralSize > centralEnd) {
                 add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_INVALID",
                         "Central-directory size, offset or entry count is inconsistent", null, null);
@@ -385,7 +404,166 @@ public final class PluginPackageValidator {
                         "Central-directory offset does not match its physical archive position", null, null);
                 return -1;
             }
-            return centralStart;
+        validateCentralDirectoryRecords(channel, centralStart, centralEnd, entries, diagnostics);
+        return centralStart;
+    }
+
+    private void validateCentralDirectoryRecords(FileChannel channel, long centralStart, long centralEnd,
+                                                  List<ZipArchiveEntry> entries,
+                                                  List<PackageValidationDiagnostic> diagnostics) throws IOException {
+        Map<Long, ZipArchiveEntry> entriesByOffset = new HashMap<>();
+        for (ZipArchiveEntry entry : entries) {
+            entriesByOffset.put(entry.getLocalHeaderOffset(), entry);
+        }
+        long cursor = centralStart;
+        int recordCount = 0;
+        while (cursor < centralEnd) {
+            if (centralEnd - cursor < 46) {
+                add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_RECORD_INVALID",
+                        "Central-directory record is truncated", null, null);
+                return;
+            }
+            ByteBuffer header = ByteBuffer.allocate(46).order(ByteOrder.LITTLE_ENDIAN);
+            readFully(channel, header, cursor);
+            header.flip();
+            long signature = Integer.toUnsignedLong(header.getInt());
+            header.position(8);
+            int flags = Short.toUnsignedInt(header.getShort());
+            int method = Short.toUnsignedInt(header.getShort());
+            header.position(16);
+            long crc = Integer.toUnsignedLong(header.getInt());
+            long compressed32 = Integer.toUnsignedLong(header.getInt());
+            long uncompressed32 = Integer.toUnsignedLong(header.getInt());
+            int nameLength = Short.toUnsignedInt(header.getShort());
+            int extraLength = Short.toUnsignedInt(header.getShort());
+            int commentLength = Short.toUnsignedInt(header.getShort());
+            int diskStart16 = Short.toUnsignedInt(header.getShort());
+            header.position(42);
+            long localOffset32 = Integer.toUnsignedLong(header.getInt());
+            if (signature != 0x02014b50L) {
+                add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_RECORD_INVALID",
+                        "Central-directory record signature is invalid", null, null);
+                return;
+            }
+
+            long variableLength = (long) nameLength + extraLength + commentLength;
+            long recordEnd;
+            try {
+                recordEnd = Math.addExact(Math.addExact(cursor, 46L), variableLength);
+            } catch (ArithmeticException ex) {
+                recordEnd = -1;
+            }
+            if (recordEnd < cursor || recordEnd > centralEnd) {
+                add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_RECORD_INVALID",
+                        "Central-directory name, extra field or comment exceeds its directory boundary", null, null);
+                return;
+            }
+
+            byte[] nameBytes = new byte[nameLength];
+            if (nameLength > 0) readFully(channel, ByteBuffer.wrap(nameBytes), cursor + 46);
+            String name = new String(nameBytes, StandardCharsets.UTF_8);
+            ByteBuffer extra = ByteBuffer.allocate(extraLength).order(ByteOrder.LITTLE_ENDIAN);
+            if (extraLength > 0) readFully(channel, extra, cursor + 46L + nameLength);
+            extra.flip();
+
+            long compressed = compressed32;
+            long uncompressed = uncompressed32;
+            long localOffset = localOffset32;
+            long diskStart = diskStart16;
+            boolean needUncompressed = uncompressed32 == 0xffffffffL;
+            boolean needCompressed = compressed32 == 0xffffffffL;
+            boolean needOffset = localOffset32 == 0xffffffffL;
+            boolean needDisk = diskStart16 == 0xffff;
+            boolean zip64Seen = false;
+            boolean malformedExtra = false;
+
+            while (extra.hasRemaining()) {
+                if (extra.remaining() < 4) {
+                    malformedExtra = true;
+                    break;
+                }
+                int id = Short.toUnsignedInt(extra.getShort());
+                int length = Short.toUnsignedInt(extra.getShort());
+                if (length > extra.remaining()) {
+                    malformedExtra = true;
+                    break;
+                }
+                int fieldEnd = extra.position() + length;
+                if (id == 0x0001) {
+                    if (zip64Seen) {
+                        malformedExtra = true;
+                        break;
+                    }
+                    zip64Seen = true;
+                    int payloadLength = fieldEnd - extra.position();
+                    int requiredLength = (needUncompressed ? 8 : 0) + (needCompressed ? 8 : 0)
+                            + (needOffset ? 8 : 0) + (needDisk ? 4 : 0);
+                    if (payloadLength == 28) {
+                        long zip64Uncompressed = extra.getLong();
+                        long zip64Compressed = extra.getLong();
+                        long zip64Offset = extra.getLong();
+                        long zip64Disk = Integer.toUnsignedLong(extra.getInt());
+                        if ((!needUncompressed && zip64Uncompressed != uncompressed32)
+                                || (!needCompressed && zip64Compressed != compressed32)
+                                || (!needOffset && zip64Offset != localOffset32)
+                                || (!needDisk && zip64Disk != diskStart16)) {
+                            malformedExtra = true;
+                            break;
+                        }
+                        uncompressed = zip64Uncompressed;
+                        compressed = zip64Compressed;
+                        localOffset = zip64Offset;
+                        diskStart = zip64Disk;
+                    } else if (payloadLength == requiredLength && requiredLength > 0) {
+                        if (needUncompressed) uncompressed = extra.getLong();
+                        if (needCompressed) compressed = extra.getLong();
+                        if (needOffset) localOffset = extra.getLong();
+                        if (needDisk) diskStart = Integer.toUnsignedLong(extra.getInt());
+                    } else {
+                        malformedExtra = true;
+                        break;
+                    }
+                    if (extra.position() != fieldEnd) {
+                        malformedExtra = true;
+                        break;
+                    }
+                }
+                extra.position(fieldEnd);
+            }
+
+            if ((needUncompressed || needCompressed || needOffset || needDisk) && !zip64Seen) {
+                malformedExtra = true;
+            }
+            if (malformedExtra || uncompressed < 0 || compressed < 0 || localOffset < 0 || diskStart != 0) {
+                add(diagnostics, "CENTRAL_ZIP64_EXTRA_INVALID",
+                        "Central-directory ZIP64 extra field is missing, duplicated, malformed or out of range",
+                        name, null);
+                cursor = recordEnd;
+                recordCount++;
+                continue;
+            }
+            ZipArchiveEntry parsed = entriesByOffset.get(localOffset);
+            int matchingOffsetCount = 0;
+            for (ZipArchiveEntry candidate : entries) {
+                if (candidate.getLocalHeaderOffset() == localOffset) matchingOffsetCount++;
+            }
+            boolean duplicateLocalOffset = matchingOffsetCount > 1;
+            if (!duplicateLocalOffset && (parsed == null || parsed.getCrc() != crc || parsed.getMethod() != method
+                    || parsed.getSize() != uncompressed || parsed.getCompressedSize() != compressed
+                    || parsed.getRawFlag() != flags)) {
+                add(diagnostics, "CENTRAL_DIRECTORY_ENTRY_MISMATCH",
+                        "Central-directory metadata does not agree with the parsed ZIP entry", name, null);
+            }
+            if (localOffset >= centralStart) {
+                add(diagnostics, "CENTRAL_LOCAL_OFFSET_INVALID",
+                        "Central-directory entry points outside the local-entry region", name, null);
+            }
+            cursor = recordEnd;
+            recordCount++;
+        }
+        if (cursor != centralEnd || recordCount != entries.size()) {
+            add(diagnostics, "ARCHIVE_CENTRAL_DIRECTORY_RECORD_INVALID",
+                    "Central-directory byte range or record count is inconsistent", null, null);
         }
     }
 
@@ -396,15 +574,14 @@ public final class PluginPackageValidator {
         return Integer.toUnsignedLong(value.getInt());
     }
 
-    private void validateLocalHeaders(Path archive, List<ZipArchiveEntry> entries, long centralDirectoryStart,
+    private void validateLocalHeaders(FileChannel channel, List<ZipArchiveEntry> entries, long centralDirectoryStart,
                                       List<PackageValidationDiagnostic> diagnostics) throws IOException {
         Set<Long> localOffsets = new HashSet<>();
         Map<Long, Long> entryEndOffsets = new HashMap<>();
         List<ZipArchiveEntry> ordered = new ArrayList<>(entries);
         ordered.sort(java.util.Comparator.comparingLong(ZipArchiveEntry::getLocalHeaderOffset));
 
-        try (FileChannel channel = FileChannel.open(archive, StandardOpenOption.READ)) {
-            for (ZipArchiveEntry entry : ordered) {
+        for (ZipArchiveEntry entry : ordered) {
                 long offset = entry.getLocalHeaderOffset();
                 if (!localOffsets.add(offset)) {
                     add(diagnostics, "DUPLICATE_LOCAL_HEADER_OFFSET",
@@ -506,7 +683,6 @@ public final class PluginPackageValidator {
                     }
                     entryEndOffsets.put(offset, descriptorEnd >= 0 ? descriptorEnd : centralDirectoryStart);
                 }
-            }
         }
 
         for (int i = 0; i < ordered.size(); i++) {
@@ -519,6 +695,11 @@ public final class PluginPackageValidator {
             if (entryEnd > nextLocalHeader) {
                 add(diagnostics, "LOCAL_ENTRY_OVERLAP",
                         "A ZIP entry payload or data descriptor overlaps the next local file header or central directory",
+                        current.getName(), null);
+            }
+            if (entryEnd >= 0 && entryEnd < nextLocalHeader) {
+                add(diagnostics, "LOCAL_REGION_GAP_UNSUPPORTED",
+                        "Unreferenced bytes between local entries and the central directory are not permitted",
                         current.getName(), null);
             }
         }
@@ -578,43 +759,61 @@ public final class PluginPackageValidator {
         long compressed = compressed32;
         boolean needsUncompressed64 = uncompressed32 == 0xffffffffL;
         boolean needsCompressed64 = compressed32 == 0xffffffffL;
-        if (!needsUncompressed64 && !needsCompressed64) {
-            return new long[] { uncompressed, compressed };
-        }
-
         ByteBuffer extra = ByteBuffer.allocate(extraLength).order(ByteOrder.LITTLE_ENDIAN);
         if (extraLength > 0) readFully(channel, extra, extraOffset);
         extra.flip();
-        while (extra.remaining() >= 4) {
+
+        boolean zip64Seen = false;
+        boolean malformed = false;
+        while (extra.hasRemaining()) {
+            if (extra.remaining() < 4) {
+                malformed = true;
+                break;
+            }
             int id = Short.toUnsignedInt(extra.getShort());
             int length = Short.toUnsignedInt(extra.getShort());
-            if (length > extra.remaining()) break;
-            int end = extra.position() + length;
+            if (length > extra.remaining()) {
+                malformed = true;
+                break;
+            }
+            int fieldEnd = extra.position() + length;
             if (id == 0x0001) {
+                if (zip64Seen) {
+                    malformed = true;
+                    break;
+                }
+                zip64Seen = true;
                 if (needsUncompressed64) {
-                    if (extra.position() + 8 > end) break;
+                    if (extra.position() + 8 > fieldEnd) { malformed = true; break; }
                     uncompressed = extra.getLong();
-                    if (uncompressed < 0) break;
                 }
                 if (needsCompressed64) {
-                    if (extra.position() + 8 > end) break;
+                    if (extra.position() + 8 > fieldEnd) { malformed = true; break; }
                     compressed = extra.getLong();
-                    if (compressed < 0) break;
                 }
-                return new long[] { uncompressed, compressed };
+                if (extra.position() != fieldEnd) {
+                    malformed = true;
+                    break;
+                }
             }
-            extra.position(end);
+            extra.position(fieldEnd);
         }
-        add(diagnostics, "LOCAL_ZIP64_SIZES_INVALID",
-                "Local ZIP64 size metadata is missing or malformed", entryName, null);
-        return null;
+
+        if ((needsUncompressed64 || needsCompressed64) && !zip64Seen) malformed = true;
+        if (malformed || uncompressed < 0 || compressed < 0) {
+            add(diagnostics, "LOCAL_ZIP64_SIZES_INVALID",
+                    "Local ZIP64 size metadata is missing, duplicated, malformed or out of range",
+                    entryName, null);
+            return null;
+        }
+        return new long[] { uncompressed, compressed };
     }
 
     private static void readFully(FileChannel channel, ByteBuffer buffer, long position) throws IOException {
         while (buffer.hasRemaining()) {
             int read = channel.read(buffer, position);
             if (read < 0) throw new IOException("Unexpected end of ZIP archive");
-            if (read == 0) continue;
+            if (read == 0) throw new IOException("File channel made no progress while reading ZIP archive");
             position += read;
         }
     }
@@ -699,7 +898,7 @@ public final class PluginPackageValidator {
             byte[] buffer = new byte[8192];
             int read;
             while ((read = input.read(buffer)) != -1) {
-                if (output.size() + read > maxBytes) {
+                if (read > maxBytes - output.size()) {
                     add(diagnostics, limitCode, "Package index exceeds the configured byte limit", entry.getName(), null);
                     return null;
                 }
@@ -712,7 +911,8 @@ public final class PluginPackageValidator {
                 return null;
             }
             long compressed = entry.getCompressedSize();
-            if (compressed > 0 && (double) output.size() / compressed > limits.maxCompressionRatio()) {
+            if (compressed == 0 && output.size() > 0
+                    || compressed > 0 && (double) output.size() / compressed > limits.maxCompressionRatio()) {
                 add(diagnostics, "COMPRESSION_RATIO_LIMIT_EXCEEDED", "Package index exceeds the configured compression-ratio limit", entry.getName(), null);
                 return null;
             }
@@ -731,11 +931,11 @@ public final class PluginPackageValidator {
                 byte[] buffer = new byte[8192];
                 int read;
                 while ((read = input.read(buffer)) != -1) {
-                    count += read;
-                    if (count > limits.maxEntryBytes() || count > remainingTotal) {
+                    if (read > limits.maxEntryBytes() - count || read > remainingTotal - count) {
                         add(diagnostics, "STREAM_SIZE_LIMIT_EXCEEDED", "Actual decompressed bytes exceed a configured limit", entry.getName(), null);
                         return null;
                     }
+                    count += read;
                     digest.update(buffer, 0, read);
                     crc.update(buffer, 0, read);
                     if (captured != null) {
