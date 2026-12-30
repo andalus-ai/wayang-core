@@ -29,12 +29,23 @@ public final class WorkerProcessCancellationChild {
                 Thread.sleep(10_000);
                 return;
             }
+            if ("slow-success".equals(mode)) {
+                Thread.sleep(350);
+                System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"SUCCEEDED\",\"outputs\":{}}}");
+                System.out.flush();
+                while (reader.readLine() != null) {
+                    // Keep the process alive until the host closes stdin.
+                }
+                return;
+            }
             String cancel = reader.readLine();
             if (cancel == null || !cancel.contains("\"CANCEL\"")) {
                 return;
             }
             if ("success".equals(mode)) {
                 System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"SUCCEEDED\",\"outputs\":{}}}");
+            } else if ("failure".equals(mode)) {
+                System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"FAILED\",\"error\":{\"code\":\"IMPLEMENTATION_FAILED\",\"message\":\"operation failed before cancellation\",\"retryable\":false}}}");
             } else {
                 System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"FAILED\",\"error\":{\"code\":\"CANCELLED\",\"message\":\"cancelled cooperatively\",\"retryable\":false}}}");
             }
