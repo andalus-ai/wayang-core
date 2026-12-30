@@ -5,6 +5,7 @@
 | Contract | Schema path | Status | Compatibility rule |
 |---|---|---|---|
 | Existing Wayang plugin manifest | `schemas/plugin-manifest/v1/schema.json` | Compatibility baseline, copied from Wayang runtime | Preserve its shape and validation semantics; changes require a new schema version or an explicitly compatible additive revision |
+| Wayang plugin manifest v2 | `schemas/plugin-manifest/v2/schema.json` | Experimental typed contribution inventory | Separate versioned contract; v1 remains unchanged; declarations do not activate or authorize contributions |
 | Core component descriptor | `schemas/component-descriptor/0.1/schema.json` | Experimental proposal | Not a serialization claim about existing Wayang Java classes |
 | Wayang Agent Package | `schemas/agent-package/v1/schema.json` | Experimental proposed interchange contract | New package kind; does not change the legacy Plugin manifest or claim an installer exists |
 
@@ -18,6 +19,8 @@ Positive compatibility fixtures:
 
 - `plugin-manifest/v1/examples/valid-minimal.json` covers the smallest valid legacy manifest.
 - `plugin-manifest/v1/examples/valid-with-dependency.json` covers multiple contributed components, prerelease SemVer, optional dependency declarations, and multiple permissions.
+- `plugin-manifest/v2/examples/valid-full-stack.json` covers a package declaring Studio and runtime contributions with an explicit target reference.
+- `plugin-manifest/v2/examples/invalid/invalid-surface.json` rejects an unsupported contribution surface.
 - `agent-package/v1/examples/valid-minimal.json` covers a standalone agent package with typed input/output schemas.
 - `agent-package/v1/examples/valid-with-dependencies.json` covers plugin/skill dependencies, connection and secret references, requested permissions, triggers and evaluation resources.
 
