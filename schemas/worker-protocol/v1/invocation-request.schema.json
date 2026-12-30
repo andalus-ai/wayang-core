@@ -1,0 +1,19 @@
+{
+"$schema":"https://json-schema.org/draft/2020-12/schema",
+"$id":"https://wayang.ai/schemas/worker-protocol/v1/invocation-request.json",
+"title":"Wayang Worker Invocation Request v1","type":"object","additionalProperties":false,
+"required":["protocolVersion","invocationId","capabilityId","capabilityVersion","implementationId","inputs","deadline","cancellationToken","context"],
+"properties":{
+"protocolVersion":{"const":"1.0"},
+"invocationId":{"$ref":"#/$defs/id"},"idempotencyKey":{"$ref":"#/$defs/id"},
+"capabilityId":{"$ref":"#/$defs/id"},"capabilityVersion":{"$ref":"#/$defs/semver"},"implementationId":{"$ref":"#/$defs/id"},
+"inputs":{"type":"object","maxProperties":128,"additionalProperties":{"$ref":"#/$defs/value"}},
+"configuration":{"type":"object","maxProperties":128,"additionalProperties":{"$ref":"#/$defs/value"}},
+"deadline":{"type":"string","format":"date-time"},"cancellationToken":{"$ref":"#/$defs/id"},
+"context":{"type":"object","additionalProperties":false,"required":["tenantId"],"properties":{"tenantId":{"type":"string","minLength":1,"maxLength":256},"correlationId":{"type":"string","maxLength":256},"traceparent":{"type":"string","pattern":"^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"},"attributes":{"type":"object","maxProperties":32,"additionalProperties":{"type":"string","maxLength":1024}}}},
+"requirements":{"type":"array","uniqueItems":true,"maxItems":64,"items":{"type":"string","pattern":"^[a-z][a-z0-9.-]{0,127}$"}}},
+"$defs":{
+"id":{"type":"string","minLength":1,"maxLength":256,"pattern":"^[A-Za-z0-9][A-Za-z0-9:._/-]*$"},
+"semver":{"type":"string","pattern":"^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"},
+"value":{"oneOf":[{"type":"object","additionalProperties":false,"required":["type","schemaVersion","value"],"properties":{"type":{"enum":["null","boolean","integer","number","string","array","object"]},"schemaVersion":{"type":"string","pattern":"^[0-9]+\\.[0-9]+$"},"value":{}}},{"type":"object","additionalProperties":false,"required":["type","handle","mediaType","schemaRef","byteLength","sha256","accessScope"],"properties":{"type":{"const":"payload-ref"},"handle":{"type":"string","minLength":1,"maxLength":2048},"mediaType":{"type":"string","minLength":3},"schemaRef":{"type":"string","format":"uri"},"byteLength":{"type":"integer","minimum":0},"sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"accessScope":{"type":"string","minLength":1,"maxLength":512}}}]}
+}}

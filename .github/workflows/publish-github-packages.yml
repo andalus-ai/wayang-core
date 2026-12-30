@@ -1,0 +1,73 @@
+name: Publish Maven artifacts to GitHub Packages
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/maven.yml
+    permissions:
+      contents: read
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
+      - name: Set up Java 17 and GitHub Packages credentials
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+
+      - name: Validate release coordinates and publication exclusions
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          import xml.etree.ElementTree as ET
+
+          namespace = {"m": "http://maven.apache.org/POM/4.0.0"}
+          root = ET.parse("pom.xml").getroot()
+          version = root.findtext("m:version", namespaces=namespace)
+          tag = os.environ["GITHUB_REF_NAME"]
+
+          if not version or version.endswith("-SNAPSHOT"):
+              sys.exit("Refusing to publish: root POM version must be a release version.")
+          if tag != f"v{version}":
+              sys.exit(f"Refusing to publish: release tag {tag!r} must equal 'v{version}'.")
+
+          modules = root.find("m:modules", namespace)
+          for module in modules.findall("m:module", namespace):
+              module_name = module.text
+              child = ET.parse(f"{module_name}/pom.xml").getroot()
+              parent_version = child.findtext("m:parent/m:version", namespaces=namespace)
+              if parent_version != version:
+                  sys.exit(
+                      f"Refusing to publish: {module_name} parent version "
+                      f"{parent_version!r} does not match {version!r}."
+                  )
+
+          testkit = ET.parse("wayang-core-plugin-package-testkit/pom.xml").getroot()
+          skip = testkit.findtext("m:properties/m:maven.deploy.skip", namespaces=namespace)
+          if skip != "true":
+              sys.exit("Refusing to publish: publisher testkit must remain excluded.")
+          PY
+
+      - name: Publish production artifacts
+        run: mvn --batch-mode --no-transfer-progress deploy
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

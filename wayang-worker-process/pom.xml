@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>tech.kayys.wayang</groupId>
+    <artifactId>wayang-core-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>wayang-worker-process</artifactId>
+  <name>Wayang Worker Process Transport</name>
+  <description>Bounded JSONL framing primitives for supervised local worker processes.</description>
+  <build>
+    <resources>
+      <resource>
+        <directory>${project.basedir}/../schemas/worker-protocol/v1</directory>
+        <includes>
+          <include>process-frame.schema.json</include>
+          <include>worker-description.schema.json</include>
+          <include>invocation-request.schema.json</include>
+          <include>invocation-response.schema.json</include>
+        </includes>
+        <targetPath>schemas/worker-protocol/v1</targetPath>
+      </resource>
+    </resources>
+  </build>
+  <dependencies>
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+      <version>2.18.2</version>
+    </dependency>
+    <dependency>
+      <groupId>com.networknt</groupId>
+      <artifactId>json-schema-validator</artifactId>
+      <version>1.5.6</version>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

@@ -53,6 +53,10 @@ Wayang and Wayang Console depend on compatible published Core artifacts. Core mu
 - Preserve engine neutrality: Gamelan and Andalus are adapters/integrations, not dependencies of the shared component model.
 - Keep Community deployments complete and usable without Wayang Console or Numou.
 
+## License
+
+Wayang Core is licensed under the [Apache License, Version 2.0](LICENSE). The Maven parent POM declares the same license for published artifact metadata. Third-party dependency licenses and notices remain subject to their respective terms.
+
 ## Repository status
 
 This repository has just been initialized as the shared architecture and contract boundary. The documents describe the intended target and migration plan. They do not claim that all listed APIs, Maven artifacts, protocol schemas, or SDKs have been implemented or released.
@@ -80,3 +84,66 @@ The Maven CI workflow runs the same verification on pushes and pull requests.
 The existing Wayang plugin manifest is preserved at [schemas/plugin-manifest/v1](schemas/plugin-manifest/v1/schema.json) as a JSON Schema 2020-12 compatibility baseline. Positive and negative golden fixtures are validated in CI. The separate [Core component descriptor schema](schemas/component-descriptor/0.1/schema.json) is experimental and is not yet the canonical JSON serialization of any existing Wayang Java class.
 
 See [schema governance](docs/schemas/SCHEMA-GOVERNANCE.md) before changing a schema or fixture.
+
+## Interim Maven package distribution
+
+The selected interim artifact channel is **GitHub Packages** at
+`https://maven.pkg.github.com/andalus-ai/wayang-core`. A published GitHub Release
+triggers the dedicated publication workflow after the complete Maven and schema CI
+workflow succeeds. Release tags must use `v<root-POM-version>`, and the root and
+all module parent versions must match and be non-SNAPSHOT.
+
+The production artifacts are:
+
+- `tech.kayys.wayang:wayang-core-model`
+- `tech.kayys.wayang:wayang-core-plugin-manifest`
+- `tech.kayys.wayang:wayang-core-plugin-package`
+- `tech.kayys.wayang:wayang-worker-process`
+
+`wayang-core-plugin-package-testkit` remains in the reactor for tests and publisher
+conformance, but is explicitly excluded from deployment.
+
+### Consuming from Maven
+
+Add the GitHub Packages repository to the consuming project's POM:
+
+```xml
+<repositories>
+  <repository>
+    <id>github</id>
+    <url>https://maven.pkg.github.com/andalus-ai/wayang-core</url>
+  </repository>
+</repositories>
+```
+
+Configure matching credentials in `~/.m2/settings.xml` (never commit a token):
+
+```xml
+<settings>
+  <servers>
+    <server>
+      <id>github</id>
+      <username>${env.GITHUB_ACTOR}</username>
+      <password>${env.GITHUB_TOKEN}</password>
+    </server>
+  </servers>
+</settings>
+```
+
+The intended package visibility is **public**. After the first successful release
+creates the package, set its GitHub Packages visibility to Public in the package's
+settings and verify anonymous package-page visibility. This visibility change is a
+one-time owner/admin action; the release workflow deliberately does not request
+organization/package administration permissions.
+
+For local or cross-repository Maven consumption, use a GitHub personal access token
+(classic) with `read:packages`, or grant the consuming repository access to the
+package and use its workflow `GITHUB_TOKEN`. GitHub Packages requires authentication
+for Maven downloads, including public packages; public visibility makes the package
+page and metadata public, not anonymous Maven dependency resolution. The publishing workflow uses the
+repository-scoped `GITHUB_TOKEN` with `packages: write`; no long-lived publish
+token is stored as a secret.
+
+GitHub Packages is an interim distribution channel, not a claim that the artifacts
+are stable or that Wayang/Console compatibility has been verified. Maven Central
+remains a future option without changing Maven coordinates.

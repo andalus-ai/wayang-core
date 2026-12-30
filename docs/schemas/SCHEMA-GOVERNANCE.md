@@ -5,6 +5,7 @@
 | Contract | Schema path | Status | Compatibility rule |
 |---|---|---|---|
 | Existing Wayang plugin manifest | `schemas/plugin-manifest/v1/schema.json` | Compatibility baseline, copied from Wayang runtime | Preserve its shape and validation semantics; changes require a new schema version or an explicitly compatible additive revision |
+| Wayang plugin manifest v2 | `schemas/plugin-manifest/v2/schema.json` | Experimental typed contribution inventory | Separate versioned contract; v1 remains unchanged; declarations do not activate or authorize contributions |
 | Core component descriptor | `schemas/component-descriptor/0.1/schema.json` | Experimental proposal | Not a serialization claim about existing Wayang Java classes |
 | Wayang Agent Package | `schemas/agent-package/v1/schema.json` | Experimental proposed interchange contract | New package kind; does not change the legacy Plugin manifest or claim an installer exists |
 
@@ -18,6 +19,8 @@ Positive compatibility fixtures:
 
 - `plugin-manifest/v1/examples/valid-minimal.json` covers the smallest valid legacy manifest.
 - `plugin-manifest/v1/examples/valid-with-dependency.json` covers multiple contributed components, prerelease SemVer, optional dependency declarations, and multiple permissions.
+- `plugin-manifest/v2/examples/valid-full-stack.json` covers a package declaring Studio and runtime contributions with an explicit target reference.
+- `plugin-manifest/v2/examples/invalid/invalid-surface.json` rejects an unsupported contribution surface.
 - `agent-package/v1/examples/valid-minimal.json` covers a standalone agent package with typed input/output schemas.
 - `agent-package/v1/examples/valid-with-dependencies.json` covers plugin/skill dependencies, connection and secret references, requested permissions, triggers and evaluation resources.
 
@@ -58,3 +61,16 @@ Do not rewrite stored plugin IDs during migration. Do not treat the new colon fo
 The proposed component descriptor schema is not yet bound to a canonical JSON serialization library. Before declaring it stable, agree the Java-to-JSON mapping, required empty collections/null omission, schema reference rules, metadata extension rules, affinity semantics and cross-language canonical examples.
 
 The Agent Package schema is also experimental. Before declaring it stable, add consumer-side mapping tests against Wayang's `AgentSpec`, define package lock serialization, add dependency resolution semantics, and verify that input/output JSON Schemas can be enforced by the eventual invocation adapters.
+
+
+## Worker protocol v1 (experimental)
+
+The language-neutral worker envelope schemas live under `schemas/worker-protocol/v1/`:
+
+- `invocation-request.schema.json` — selected capability/implementation, typed inputs, deadline, cancellation identity and bounded non-secret context.
+- `invocation-response.schema.json` — terminal success or structured failure with stable error codes.
+- `worker-description.schema.json` — protocol versions, capability/implementation claims, optional features and advertised resource limits.
+
+Positive and negative examples live in `examples/`. CI validates all positive examples and requires every file under `examples/invalid/` to be rejected by its corresponding schema.
+
+These schemas are an experimental logical envelope. They do not yet define JSON Lines framing, process startup, executable provenance, sandbox policy, payload-reference issuance, or a released SDK. Do not treat a valid worker description as authorization to execute that worker. The host must independently authenticate/allowlist the executable and authorize its capability binding.
