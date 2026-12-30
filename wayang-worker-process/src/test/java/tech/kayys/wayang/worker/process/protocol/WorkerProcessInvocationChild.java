@@ -35,10 +35,12 @@ public final class WorkerProcessInvocationChild {
                 Thread.sleep(10_000);
                 return;
             }
-            if ("exit".equals(mode)) {
+            if ("deadline".equals(mode) || "delayed-success".equals(mode)) {
+                Thread.sleep(350);
+                System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"inv-1\",\"status\":\"SUCCEEDED\",\"outputs\":{\"answer\":{\"type\":\"integer\",\"schemaVersion\":\"1.0\",\"value\":42}}}}");
+            } else if ("exit".equals(mode)) {
                 return;
-            }
-            if ("malformed".equals(mode)) {
+            } else if ("malformed".equals(mode)) {
                 System.out.println("{broken-result}");
             } else if ("wrong-id".equals(mode)) {
                 System.out.println("{\"type\":\"RESULT\",\"response\":{\"protocolVersion\":\"1.0\",\"invocationId\":\"other-id\",\"status\":\"SUCCEEDED\",\"outputs\":{}}}");
