@@ -78,6 +78,58 @@ public final class WorkerProcessProtocolCodec {
         return toDescription(description);
     }
 
+    /** Encodes a schema-validated cooperative cancellation request. */
+    public String encodeCancel(String invocationId, String cancellationToken)
+            throws WorkerProcessProtocolException {
+        ObjectNode cancel = mapper.createObjectNode();
+        cancel.put("type", "CANCEL");
+        cancel.put("invocationId", invocationId);
+        cancel.put("cancellationToken", cancellationToken);
+        validate(processSchema, cancel, "CANCEL frame");
+        try {
+            return mapper.writeValueAsString(cancel);
+        } catch (IOException failure) {
+            throw new WorkerProcessProtocolException("Unable to encode CANCEL frame", failure);
+        }
+    }
+
+    /** Extracts the opaque cancellation token from an already schema-validated request. */
+    public String cancellationToken(String requestJson) throws WorkerProcessProtocolException {
+        try {
+            JsonNode request = mapper.readTree(requestJson);
+            validate(invocationRequestSchema, request, "invocation request");
+            return request.path("cancellationToken").asText();
+        } catch (IOException failure) {
+            throw new WorkerProcessProtocolException("Invocation request is malformed JSON", failure);
+        }
+    }
+
+    /** Encodes the canonical DRAIN control frame. */
+    public String encodeDrain() throws WorkerProcessProtocolException {
+        ObjectNode drain = mapper.createObjectNode();
+        drain.put("type", "DRAIN");
+        validate(processSchema, drain, "DRAIN frame");
+        try {
+            return mapper.writeValueAsString(drain);
+        } catch (IOException failure) {
+            throw new WorkerProcessProtocolException("Unable to encode DRAIN frame", failure);
+        }
+    }
+
+    /** Validates the worker's terminal DRAINED acknowledgement. */
+    public void decodeDrained(String frame) throws WorkerProcessProtocolException {
+        final JsonNode root;
+        try {
+            root = mapper.readTree(frame);
+        } catch (IOException failure) {
+            throw new WorkerProcessProtocolException("Worker emitted malformed DRAINED JSON", failure);
+        }
+        validate(processSchema, root, "DRAINED frame");
+        if (!"DRAINED".equals(root.path("type").asText())) {
+            throw new WorkerProcessProtocolException("Expected DRAINED acknowledgement");
+        }
+    }
+
     /** Validates a logical invocation request and wraps it in an INVOKE process frame. */
     public EncodedInvocation encodeInvocation(String requestJson) throws WorkerProcessProtocolException {
         final JsonNode request;
